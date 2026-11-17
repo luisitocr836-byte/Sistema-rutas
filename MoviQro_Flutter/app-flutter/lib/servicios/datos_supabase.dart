@@ -1,7 +1,7 @@
 import 'dart:convert';
-
+import 'dart:ui';
+import 'package:flutter/foundation.dart'; // Para debugPrint
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../core/core.dart';
 import 'proveedor_datos.dart';
 
@@ -11,33 +11,33 @@ double? _d(Object? x) => x is num ? x.toDouble() : (x is String ? double.tryPars
 int? _i(Object? x) => x is num ? x.toInt() : (x is String ? int.tryParse(x) : null);
 
 Unidad _aUnidad(_Fila d) => Unidad(
-      idUnidad: _i(d['id_unidad'])!,
-      idRuta: _i(d['id_ruta']),
-      numeroEconomico: (d['numero_economico'] ?? '').toString(),
-      estadoOperativo: (d['estado_operativo'] ?? '').toString(),
-      ultimaLatitud: _d(d['ultima_latitud']),
-      ultimaLongitud: _d(d['ultima_longitud']),
-      ultimaVelocidadKmh: _d(d['ultima_velocidad_kmh']),
-      ultimaActualizacion: d['ultima_actualizacion'] as String?,
-      ultimoOrigenDato: OrigenDato.desdeDb(d['ultimo_origen_dato'] as String?),
-    );
+  idUnidad: _i(d['id_unidad'])!,
+  idRuta: _i(d['id_ruta']),
+  numeroEconomico: (d['numero_economico'] ?? '').toString(),
+  estadoOperativo: (d['estado_operativo'] ?? '').toString(),
+  ultimaLatitud: _d(d['ultima_latitud']),
+  ultimaLongitud: _d(d['ultima_longitud']),
+  ultimaVelocidadKmh: _d(d['ultima_velocidad_kmh']),
+  ultimaActualizacion: d['ultima_actualizacion'] as String?,
+  ultimoOrigenDato: OrigenDato.desdeDb(d['ultimo_origen_dato'] as String?),
+);
 
 Estimacion _aEstimacion(_Fila d) => Estimacion(
-      idEstimacion: _i(d['id_estimacion'])!,
-      idUnidad: _i(d['id_unidad'])!,
-      idParadaObjetivo: _i(d['id_parada_objetivo'])!,
-      distanciaRestanteM: _d(d['distancia_restante_m']) ?? 0,
-      velocidadSuavizadaKmh: _d(d['velocidad_suavizada_kmh']),
-      condicionTrafico: CondicionTrafico.desdeDb(d['condicion_trafico'] as String?),
-      fuenteCalculo: FuenteCalculo.desdeDb(d['fuente_calculo'] as String?),
-      etaEstimadoMin: _d(d['eta_estimado_min']) ?? 0,
-      tiempoRealMin: _d(d['tiempo_real_min']),
-      errorAbsolutoMin: _d(d['error_absoluto_min']),
-      errorPorcentual: _d(d['error_porcentual']),
-      latenciaRespuestaMs: _i(d['latencia_respuesta_ms']),
-      fechaCalculo: (d['fecha_calculo'] ?? '').toString(),
-      esSimulado: d['es_simulado'] == true,
-    );
+  idEstimacion: _i(d['id_estimacion'])!,
+  idUnidad: _i(d['id_unidad'])!,
+  idParadaObjetivo: _i(d['id_parada_objetivo'])!,
+  distanciaRestanteM: _d(d['distancia_restante_m']) ?? 0,
+  velocidadSuavizadaKmh: _d(d['velocidad_suavizada_kmh']),
+  condicionTrafico: CondicionTrafico.desdeDb(d['condicion_trafico'] as String?),
+  fuenteCalculo: FuenteCalculo.desdeDb(d['fuente_calculo'] as String?),
+  etaEstimadoMin: _d(d['eta_estimado_min']) ?? 0,
+  tiempoRealMin: _d(d['tiempo_real_min']),
+  errorAbsolutoMin: _d(d['error_absoluto_min']),
+  errorPorcentual: _d(d['error_porcentual']),
+  latenciaRespuestaMs: _i(d['latencia_respuesta_ms']),
+  fechaCalculo: (d['fecha_calculo'] ?? '').toString(),
+  esSimulado: d['es_simulado'] == true,
+);
 
 Object? _jsonSiTexto(Object? x) => x is String ? jsonDecode(x) : x;
 
@@ -50,42 +50,51 @@ class DatosSupabase implements ProveedorDatos {
 
   @override
   Future<List<RutaConParadas>> listarRutas() async {
-    final rutas = await _db.from('v_rutas').select().order('numero_ruta');
-    final paradas = await _db.from('v_paradas').select().order('orden_secuencia');
+    // 1. Consultamos la vista 'rutas_flutter' que extrae el GeoJSON
+    final rutas = await _db.from('rutas_flutter').select().order('numero_ruta');
+    // Si tuvieras paradas, consultarías su vista aquí. Si no las tienes activas, puedes dejar un arreglo vacío por ahora.
+    final paradas = [];
+
     return [
       for (final r in rutas)
         RutaConParadas(
           ruta: Ruta(
             idRuta: _i(r['id_ruta'])!,
             numeroRuta: r['numero_ruta'].toString(),
-            nombre: r['nombre'].toString(),
-            origen: r['origen'].toString(),
-            destino: r['destino'].toString(),
-            distanciaKm: _d(r['distancia_km']),
+            // Algunos campos de tu modelo Ruta (como nombre u origen) quizá no están en 'rutas_flutter'
+            // Si la vista 'rutas_flutter' solo tiene 4 columnas, pon valores por defecto. Si necesitas el nombre real, debes agregarlo a la vista SQL.
+            nombre: 'Ruta ${r['numero_ruta']}',
+            origen: '',
+            destino: '',
+            distanciaKm: null,
             colorHex: r['color_hex'] as String?,
-            horarioInicio: r['horario_inicio'] as String?,
-            horarioFin: r['horario_fin'] as String?,
-            frecuenciaPromedioMin: _i(r['frecuencia_promedio_min']),
-            activa: r['activa'] != false,
-            trazado: lineStringGeoJsonACoordenadas(_jsonSiTexto(r['trazado_geojson'])),
-            fuenteDatos: FuenteDatos.desdeDb(r['fuente_datos'] as String?),
+            horarioInicio: null,
+            horarioFin: null,
+            frecuenciaPromedioMin: null,
+            activa: true,
+            // 2. Extraemos y convertimos las coordenadas (ignorando la elevación)
+            trazado: _extraerCoordenadas(r['coordenadas_json']),
+            fuenteDatos: FuenteDatos.desdeDb(null),
           ),
-          paradas: [
-            for (final p in paradas)
-              if (_i(p['id_ruta']) == _i(r['id_ruta']))
-                Parada(
-                  idParada: _i(p['id_parada'])!,
-                  idRuta: _i(p['id_ruta'])!,
-                  nombre: p['nombre'].toString(),
-                  referenciaVial: p['referencia_vial'] as String?,
-                  ordenSecuencia: _i(p['orden_secuencia'])!,
-                  esNodoTransferencia: p['es_nodo_transferencia'] == true,
-                  latitud: _d(p['latitud'])!,
-                  longitud: _d(p['longitud'])!,
-                ),
-          ],
+          paradas: [], // Llenar cuando uses la tabla de paradas
         ),
     ];
+  }
+
+  // Método auxiliar dentro de la clase para parsear el JSON de PostGIS a una lista de Coordenadas
+  List<Coordenada> _extraerCoordenadas(dynamic geoJson) {
+    if (geoJson == null || geoJson['coordinates'] == null) return [];
+
+    List<dynamic> rawCoords = geoJson['coordinates'];
+    List<Coordenada> puntosRuta = [];
+
+    for (var punto in rawCoords) {
+      double lng = (punto[0] as num).toDouble();
+      double lat = (punto[1] as num).toDouble();
+      // Tu sistema usa la clase Coordenada(lat, lng) en lugar de LatLng de Google Maps directamente en el modelo
+      puntosRuta.add(Coordenada(lat, lng));
+    }
+    return puntosRuta;
   }
 
   @override
@@ -96,7 +105,8 @@ class DatosSupabase implements ProveedorDatos {
 
   @override
   Future<List<Incidencia>> listarIncidencias() async {
-    final filas = await _db.from('v_incidencias').select().eq('activa', true).order('fecha_reporte', ascending: false);
+    // Si no tienes la vista 'v_incidencias', cambia esto por 'incidencias_viales'
+    final filas = await _db.from('incidencias_viales').select().eq('activa', true).order('fecha_reporte', ascending: false);
     return [
       for (final i in filas)
         Incidencia(
@@ -105,12 +115,11 @@ class DatosSupabase implements ProveedorDatos {
           tipoIncidencia: i['tipo_incidencia'].toString(),
           descripcion: i['descripcion'].toString(),
           retrasoEstimadoMin: _d(i['retraso_estimado_min']),
-          ubicacion: (_d(i['latitud']) != null && _d(i['longitud']) != null)
-              ? Coordenada(_d(i['latitud'])!, _d(i['longitud'])!)
-              : null,
+          // Como incidencias usa geometría puntual, habría que extraerla similar al trazado si la usas
+          ubicacion: null,
           activa: i['activa'] == true,
           fechaReporte: i['fecha_reporte'].toString(),
-          fuenteDatos: FuenteDatos.desdeDb(i['fuente_datos'] as String?),
+          fuenteDatos: FuenteDatos.desdeDb(null),
         ),
     ];
   }
@@ -140,14 +149,14 @@ class DatosSupabase implements ProveedorDatos {
     final canal = _db
         .channel('app-unidades')
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'unidades',
-          callback: (payload) {
-            final n = payload.newRecord;
-            if (n.containsKey('id_unidad')) alCambiar(_aUnidad(n));
-          },
-        )
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'unidades',
+      callback: (payload) {
+        final n = payload.newRecord;
+        if (n.containsKey('id_unidad')) alCambiar(_aUnidad(n));
+      },
+    )
         .subscribe((estado, error) {
       alEstado?.call(switch (estado) {
         RealtimeSubscribeStatus.subscribed => EstadoRealtime.conectado,
@@ -166,14 +175,14 @@ class DatosSupabase implements ProveedorDatos {
     final canal = _db
         .channel('app-estimaciones')
         .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'estimaciones_eta',
-          callback: (payload) {
-            final n = payload.newRecord;
-            if (n.containsKey('id_estimacion')) alLlegar(_aEstimacion(n));
-          },
-        )
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'estimaciones_eta',
+      callback: (payload) {
+        final n = payload.newRecord;
+        if (n.containsKey('id_estimacion')) alLlegar(_aEstimacion(n));
+      },
+    )
         .subscribe();
     return () {
       _db.removeChannel(canal);

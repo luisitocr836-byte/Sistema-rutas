@@ -1,0 +1,20 @@
+paradas de la ruta 39 
+paradas de la ruta 38
+
+20.374908, -100.000107   Guadalupe de las peñas no es nodo
+20.377021, -99.998799    ing. Luis Soto 227 si es nodo
+20.377459548267357, -99.99343067013486  vulcanio9zadora no es nodo
+20.376693, -99.989933  cecuco no es nodo 
+20.375931, -99.986523  CBTis no.145 no es nodo
+20.375441, -99.983060  Instituto Tecnologio SJR si es nodo
+20.374283, -99.978395  avenida tecnológico 563 no es nodo
+20.379195, -99.969122 cantera si es nodo
+20.378754, -99.967109 av lomas del pedregoso 58B
+20.378582, -99.965871 av lomas del pedregoso 91-85 si es nodo
+20.378284, -99.962955 av lomas del pedregoso 1
+20.378159, -99.961714 grupo Gomebyr  si es nodo
+20.377912, -99.959453 av lomas del pedregoso 2 no es ndo20.377750, -99.958080 av lomas del pedregoso  2 si es nodo
+20.375400, -99.957518 avenida mexico 20 si es nodo
+20.375463, -99.952080 águilas 1 si es ndo
+20.373991, -99.951882 división del NTE  si es ndo
+20.373991, -99.951882 c. águila real 9  si es ndo y el final de la ruta de ahí se regresa 

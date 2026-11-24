@@ -1,0 +1,40 @@
+paradas de la ruta 38
+
+20.374908, -100.000107   Guadalupe de las peñas no es nodo
+20.377021, -99.998799    ing. Luis Soto 227 si es nodo
+20.377459548267357, -99.99343067013486  vulcanio9zadora no es nodo
+20.376693, -99.989933  cecuco no es nodo 
+20.375931, -99.986523  CBTis no.145 no es nodo
+20.375441, -99.983060  Instituto Tecnologio SJR si es nodo
+20.374283, -99.978395  avenida tecnológico 563 no es nodo
+20.379195, -99.969122 cantera si es nodo
+20.380011, -99.967417 monte sinai no es nodo
+20.382092, -99.967239 hacienda san nicolas 105 no es nodo
+20.383063, -99.967159 hacienda san nicolas 7 no es nodo
+20.384922, -99.966992 haciendas san nicolas 35 no es nodo
+20.386562, -99.966814 hacienda sna nicolas no es nodo 
+20.386421, -99.964257 calle Rio Moctezuma 2734 si es nodo
+20.386346, -99.963378 paricutin 25-1 no es nodo 
+20.386127, -99.959142 C. claveles 53 si es nodo
+20.386333, -99.957119 money gram no es nodo
+20.387767, -99.957095 deltal mentoza no es nodo 
+20.389948, -99.957074 dentailbi no es nodo
+20.393839, -99.957084 mezquite jardín de eventos 
+20.395445, -99.957061 Guadalupe victoria 12 si es nodo
+20.396607, -99.957016 J&T Express si es nodo 
+20.397994, -99.956976 Guadalupe victoria 43B
+20.399041, -99.956947 guadaluupe victoria 112
+20.400010, -99.958782 abarrotes hidalgos 
+20.402976, -99.958301 ferreteria palma 2 
+20.404104, -99.958669 villas del puente 
+20.404065, -99.959694 villas del puente 2
+20.403060, -99.961930 España si es nodo
+20.401159, -99.961248 Brasil 112-150
+20.400001, -99.961347 Brasil 97-67
+20.399896, -99.962885 minisúper si es nodo
+20.398264, -99.962860 Croacia 2-42 si es nodo
+20.398174, -99.961305 Italia si es nodo
+20.399650, -99.961232 brazil 44 si es nodo
+20.399890, -99.960543 peñon de animas 26 no es nodo
+20.399986, -99.959851 peñon de ahorcajos 146-13 no es nodo
+20.400095, -99.958962 Francia 154-162 si es nodo y final de la ruta de ahí se regresa 

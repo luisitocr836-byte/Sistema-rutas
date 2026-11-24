@@ -50,10 +50,9 @@ class DatosSupabase implements ProveedorDatos {
 
   @override
   Future<List<RutaConParadas>> listarRutas() async {
-    // 1. Consultamos la vista 'rutas_flutter' que extrae el GeoJSON
+    // 1. Consultamos las rutas y la nueva vista de paradas en paralelo
     final rutas = await _db.from('rutas_flutter').select().order('numero_ruta');
-    // Si tuvieras paradas, consultarías su vista aquí. Si no las tienes activas, puedes dejar un arreglo vacío por ahora.
-    final paradas = [];
+    final paradasData = await _db.from('paradas_flutter').select().order('orden_secuencia');
 
     return [
       for (final r in rutas)
@@ -61,9 +60,7 @@ class DatosSupabase implements ProveedorDatos {
           ruta: Ruta(
             idRuta: _i(r['id_ruta'])!,
             numeroRuta: r['numero_ruta'].toString(),
-            // Algunos campos de tu modelo Ruta (como nombre u origen) quizá no están en 'rutas_flutter'
-            // Si la vista 'rutas_flutter' solo tiene 4 columnas, pon valores por defecto. Si necesitas el nombre real, debes agregarlo a la vista SQL.
-            nombre: 'Ruta ${r['numero_ruta']}',
+            nombre: r['numero_ruta'].toString(), // Ya no duplica la palabra "Ruta"
             origen: '',
             destino: '',
             distanciaKm: null,
@@ -72,11 +69,24 @@ class DatosSupabase implements ProveedorDatos {
             horarioFin: null,
             frecuenciaPromedioMin: null,
             activa: true,
-            // 2. Extraemos y convertimos las coordenadas (ignorando la elevación)
             trazado: _extraerCoordenadas(r['coordenadas_json']),
             fuenteDatos: FuenteDatos.desdeDb(null),
           ),
-          paradas: [], // Llenar cuando uses la tabla de paradas
+          // 2. Filtramos y asignamos las paradas que pertenecen a esta ruta
+          paradas: [
+            for (final p in paradasData)
+              if (_i(p['id_ruta']) == _i(r['id_ruta']))
+                Parada(
+                  idParada: _i(p['id_parada'])!,
+                  idRuta: _i(p['id_ruta'])!,
+                  nombre: p['nombre'].toString(),
+                  referenciaVial: p['referencia_vial'] as String?,
+                  ordenSecuencia: _i(p['orden_secuencia'])!,
+                  esNodoTransferencia: p['es_nodo_transferencia'] == true,
+                  latitud: _d(p['latitud'])!,
+                  longitud: _d(p['longitud'])!,
+                ),
+          ],
         ),
     ];
   }

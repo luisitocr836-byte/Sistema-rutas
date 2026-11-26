@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SimuladorUnidad, distanciaHaversineM, kmhAMs } from '../core';
+import { distanciaHaversineM, kmhAMs } from '../core';
+import { SimuladorUnidad } from '../core/simulacion';
 import { AHORA, LARGO_RUTA_M, RUTA } from './helpers';
 
 describe('SimuladorUnidad (modo Demostración)', () => {

@@ -46,14 +46,16 @@ SiguienteParada? seleccionarSiguienteParada(
   final proyUnidad = proyectarEnRuta(trazado, posicionUnidad);
 
   final conPosicion = [
-    for (final p in paradas) (parada: p, posicionM: proyectarEnRuta(trazado, p).distanciaAlolargoM),
+    for (final p in paradas)
+      (parada: p, posicionM: proyectarEnRuta(trazado, p).distanciaAlolargoM),
   ]..sort((a, b) => a.parada.ordenSecuencia.compareTo(b.parada.ordenSecuencia));
 
   for (final c in conPosicion) {
     if (c.posicionM >= proyUnidad.distanciaAlolargoM - toleranciaM) {
       return SiguienteParada(
         parada: c.parada,
-        distanciaPorRutaM: math.max(0.0, c.posicionM - proyUnidad.distanciaAlolargoM),
+        distanciaPorRutaM:
+            math.max(0.0, c.posicionM - proyUnidad.distanciaAlolargoM),
         posicionParadaM: c.posicionM,
         posicionUnidadM: proyUnidad.distanciaAlolargoM,
         desvioDeRutaM: proyUnidad.distanciaALineaM,

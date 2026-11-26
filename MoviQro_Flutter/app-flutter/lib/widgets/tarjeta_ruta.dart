@@ -17,11 +17,17 @@ class BotonFavorito extends StatelessWidget {
     final esFav = fav.esFavorita(numeroRuta);
     return IconButton(
       tooltip: esFav ? 'Quitar de favoritos' : 'Guardar en favoritos',
-      icon: Icon(esFav ? Icons.star : Icons.star_border, color: esFav ? Colores.favorito : Colores.atenuado),
+      icon: Icon(esFav ? Icons.star : Icons.star_border,
+          color: esFav ? Colores.favorito : Colores.atenuado),
       onPressed: () async {
         final error = await context.read<Favoritos>().alternar(numeroRuta);
         if (!context.mounted) return;
-        mostrarAviso(context, error ?? (esFav ? 'Ruta $numeroRuta quitada de favoritos' : 'Ruta $numeroRuta guardada en favoritos'));
+        mostrarAviso(
+            context,
+            error ??
+                (esFav
+                    ? 'Ruta $numeroRuta quitada de favoritos'
+                    : 'Ruta $numeroRuta guardada en favoritos'));
       },
     );
   }
@@ -43,26 +49,41 @@ class TarjetaRuta extends StatelessWidget {
         onTap: alAbrir,
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-          decoration: BoxDecoration(border: Border.all(color: Colores.linea), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+              border: Border.all(color: Colores.linea),
+              borderRadius: BorderRadius.circular(14)),
           child: Row(children: [
             Container(
               width: 46,
               height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
-              child: Text(ruta.numeroRuta, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
+              decoration: BoxDecoration(
+                  color: color, borderRadius: BorderRadius.circular(12)),
+              child: Text(ruta.numeroRuta,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17)),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(ruta.nombre, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                const SizedBox(height: 3),
-                Text('${ruta.origen} → ${ruta.destino}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colores.atenuado, fontSize: 12)),
-                if (ruta.fuenteDatos == FuenteDatos.demostracion) ...[
-                  const SizedBox(height: 6),
-                  const InsigniaDato(TipoDato.demostracion),
-                ],
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ruta.nombre,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 14)),
+                    const SizedBox(height: 3),
+                    Text('${ruta.origen} → ${ruta.destino}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colores.atenuado, fontSize: 12)),
+                    if (ruta.fuenteDatos == FuenteDatos.demostracion) ...[
+                      const SizedBox(height: 6),
+                      const InsigniaDato(TipoDato.demostracion),
+                    ],
+                  ]),
             ),
             BotonFavorito(numeroRuta: ruta.numeroRuta),
           ]),
@@ -76,32 +97,67 @@ class ListaParadas extends StatelessWidget {
   final List<Parada> paradas;
   final int? idParadaObjetivo;
   final Color color;
-  const ListaParadas({super.key, required this.paradas, this.idParadaObjetivo, required this.color});
+  const ListaParadas(
+      {super.key,
+      required this.paradas,
+      this.idParadaObjetivo,
+      required this.color});
 
   @override
   Widget build(BuildContext context) {
-    final ordenadas = [...paradas]..sort((a, b) => a.ordenSecuencia.compareTo(b.ordenSecuencia));
+    final ordenadas = [...paradas]
+      ..sort((a, b) => a.ordenSecuencia.compareTo(b.ordenSecuencia));
     return Column(children: [
       for (final p in ordenadas)
         Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: p.idParada == idParadaObjetivo ? Colores.cajaInfo : Colores.panel,
-            border: Border.all(color: p.idParada == idParadaObjetivo ? Colores.azul : Colores.linea),
+            color: p.idParada == idParadaObjetivo
+                ? Colores.cajaInfo
+                : Colores.panel,
+            border: Border.all(
+                color: p.idParada == idParadaObjetivo
+                    ? Colores.azul
+                    : Colores.linea),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(children: [
-            CircleAvatar(radius: 13, backgroundColor: color, child: Text('${p.ordenSecuencia}', style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700))),
+            CircleAvatar(
+                radius: 13,
+                backgroundColor: color,
+                child: Text('${p.ordenSecuencia}',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700))),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                if (p.referenciaVial != null) Text(p.referenciaVial!, style: const TextStyle(color: Colores.atenuado, fontSize: 11)),
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.nombre,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13)),
+                    if (p.referenciaVial != null)
+                      Text(p.referenciaVial!,
+                          style: const TextStyle(
+                              color: Colores.atenuado, fontSize: 11)),
+                  ]),
             ),
-            if (p.esNodoTransferencia) const Tooltip(message: 'Nodo de transferencia', child: Icon(Icons.swap_horiz, color: Colores.favorito, size: 18)),
-            if (p.idParada == idParadaObjetivo) const Padding(padding: EdgeInsets.only(left: 6), child: Text('Siguiente', style: TextStyle(color: Colores.azul, fontSize: 11, fontWeight: FontWeight.w700))),
+            if (p.esNodoTransferencia)
+              const Tooltip(
+                  message: 'Nodo de transferencia',
+                  child: Icon(Icons.swap_horiz,
+                      color: Colores.favorito, size: 18)),
+            if (p.idParada == idParadaObjetivo)
+              const Padding(
+                  padding: EdgeInsets.only(left: 6),
+                  child: Text('Siguiente',
+                      style: TextStyle(
+                          color: Colores.azul,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700))),
           ]),
         ),
     ]);

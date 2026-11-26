@@ -61,18 +61,21 @@ En el **SQL Editor** de su proyecto, ejecute **en este orden** (cada archivo com
 | 2 | `backend-sql/migrations/002_indices.sql` | Índices, incluidos **GiST** |
 | 3 | `backend-sql/migrations/003_funciones_y_triggers.sql` | Triggers de telemetría y funciones (`fn_siguiente_parada`, `fn_rutas_cercanas`, `fn_registrar_llegada`, `fn_mae`) |
 | 4 | `backend-sql/migrations/004_vistas_y_realtime.sql` | Vistas GeoJSON para la app y publicación **Realtime** |
-| 5 | `backend-sql/policies/010_rls.sql` | **RLS** y permisos |
-| 6 | `backend-sql/seeds/001_rutas_y_paradas.sql` | Rutas 38/39 y paradas (**demostrativas**) |
-| 7 | `backend-sql/seeds/002_unidades_e_incidencias_demo.sql` | Unidades e incidencia **demostrativas** |
+| 5 | `backend-sql/migrations/005_gps_colaborativo.sql` | Procedencia de datos y RPC de GPS principal |
+| 6 | `backend-sql/policies/010_rls.sql` | **RLS** y permisos |
+| 7 | `backend-sql/seeds/001_rutas_y_paradas.sql` | Rutas 38/39 y paradas (**demostrativas**) |
+| 8 | `backend-sql/seeds/002_unidades_e_incidencias_demo.sql` | Unidades e incidencia **demostrativas** |
 
 Claves: *Settings → API*. La clave **anon/publishable** va en la app; la **service_role** solo en `backend/.env`.
 
-**Autorizar un teléfono transmisor real:** cree un usuario en *Authentication → Users* y vincúlelo a una unidad:
+**Autorizar un conductor transmisor:** cree un usuario en *Authentication → Users* y asígnele un perfil principal en la unidad con ruta activa:
 ```sql
-insert into public.autorizaciones_transmision (id_unidad, auth_user_id)
-select id_unidad, '<UUID-del-usuario>'::uuid from public.unidades where numero_economico = 'DEMO-R38-01';
+insert into public.conductores (auth_user_id, id_unidad, nombre, rol_gps, activo)
+select '<UUID-del-usuario>'::uuid, id_unidad, 'Nombre del conductor', 'principal', true
+  from public.unidades
+ where numero_economico = 'DEMO-R38-01';
 ```
-Modelo de seguridad: lectura pública de catálogos; **inserción en `coordenadas_log` solo** para un usuario autenticado y autorizado, con `origen_dato = 'real'`; estimaciones y datos simulados solo con `service_role` (servidor).
+Modelo de seguridad: lectura pública de catálogos; el cliente transmite mediante `gps_recibir`, que exige conductor activo con rol principal, unidad operativa y ruta asignada. No se permiten inserciones directas desde clientes. El simulador del servidor conserva `service_role`.
 
 ## 3. Configurar y ejecutar la app
 
@@ -135,7 +138,7 @@ cd backend && npm run sql:probar     # requiere PostgreSQL 16 + PostGIS locales
 | `Unsupported operation`/falta `android/build.gradle` | No ejecutó `preparar_android` (paso 1). |
 | Mapa en gris | Falta o es inválida la clave en `AndroidManifest.xml`, o no habilitó *Maps SDK for Android*. |
 | La app dice "modo demostración" | No pasó `--dart-define-from-file=config/app.json` o los valores son de ejemplo. |
-| `permission denied` / `row-level security` al transmitir | La cuenta no está en `autorizaciones_transmision`, o se insertó `origen_dato <> 'real'`. |
+| `permission denied` / `row-level security` al transmitir | Verifique que la cuenta tenga un perfil activo en `conductores`, con rol `principal`, unidad operativa y ruta asignada. |
 | Hay unidad pero no ETA | El **worker** no está corriendo, la lectura tiene más de 60 s, o no hay paradas pendientes. |
 | `MAE: sin observaciones` | Aún no hay estimaciones con tiempo real de unidades **reales**; las simuladas se excluyen. |
 | Segundo plano no funciona | Falta permiso "Permitir siempre" o notificaciones, o el fabricante restringe la batería de la app. |

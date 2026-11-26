@@ -6,7 +6,9 @@ import 'package:moviqro/widgets/comunes.dart';
 
 void main() {
   testWidgets('InsigniaDato muestra la etiqueta Demostración', (t) async {
-    await t.pumpWidget(MaterialApp(theme: temaMoviqro(), home: const Scaffold(body: InsigniaDato(TipoDato.demostracion))));
+    await t.pumpWidget(MaterialApp(
+        theme: temaMoviqro(),
+        home: const Scaffold(body: InsigniaDato(TipoDato.demostracion))));
     expect(find.text('Demostración'), findsOneWidget);
   });
 

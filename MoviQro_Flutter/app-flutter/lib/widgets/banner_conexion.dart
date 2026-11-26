@@ -17,7 +17,8 @@ class _BannerConexionState extends State<BannerConexion> {
   StreamSubscription<List<ConnectivityResult>>? _sub;
   bool _sinConexion = false;
 
-  bool _esSinConexion(List<ConnectivityResult> r) => r.isEmpty || r.every((x) => x == ConnectivityResult.none);
+  bool _esSinConexion(List<ConnectivityResult> r) =>
+      r.isEmpty || r.every((x) => x == ConnectivityResult.none);
 
   @override
   void initState() {

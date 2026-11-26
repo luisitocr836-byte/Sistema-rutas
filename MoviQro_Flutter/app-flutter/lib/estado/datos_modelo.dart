@@ -26,11 +26,22 @@ class DatosModelo extends ChangeNotifier {
   Cancelar? _cancelarUnidades;
   Cancelar? _cancelarEstimaciones;
   bool _destruido = false;
+  Timer? _vigencia;
 
   ModoDatos get modo => _p.modo;
 
   Future<void> iniciar() async {
     await recargar();
+    _vigencia = Timer.periodic(const Duration(seconds: 3), (_) {
+      estimaciones.removeWhere((id, e) {
+        final t = DateTime.tryParse(e.fechaCalculo);
+        return e.esSimulado ||
+            t == null ||
+            DateTime.now().difference(t).inSeconds > 30 ||
+            unidades[id]?.tienePosicion != true;
+      });
+      _avisar();
+    });
     _cancelarUnidades = _p.suscribirUnidades(
       (u) {
         unidades[u.idUnidad] = u;
@@ -61,11 +72,13 @@ class DatosModelo extends ChangeNotifier {
       rutas = r[0] as List<RutaConParadas>;
       unidades
         ..clear()
-        ..addEntries((r[1] as List<Unidad>).map((u) => MapEntry(u.idUnidad, u)));
+        ..addEntries(
+            (r[1] as List<Unidad>).map((u) => MapEntry(u.idUnidad, u)));
       incidencias = r[2] as List<Incidencia>;
       estimaciones
         ..clear()
-        ..addEntries((r[3] as List<Estimacion>).map((e) => MapEntry(e.idUnidad, e)));
+        ..addEntries(
+            (r[3] as List<Estimacion>).map((e) => MapEntry(e.idUnidad, e)));
     } catch (e) {
       error = mensajeDeError(e);
     } finally {
@@ -96,6 +109,7 @@ class DatosModelo extends ChangeNotifier {
   @override
   void dispose() {
     _destruido = true;
+    _vigencia?.cancel();
     _cancelarUnidades?.call();
     _cancelarEstimaciones?.call();
     super.dispose();

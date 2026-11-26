@@ -22,19 +22,24 @@ class ResultadoValidacion {
 /// punto (0,0), que es el valor típico de un GPS sin posición fija.
 ResultadoValidacion validarCoordenadas(double? latitud, double? longitud) {
   if (latitud == null || longitud == null) {
-    return const ResultadoValidacion(false, 'Latitud y longitud deben ser números.');
+    return const ResultadoValidacion(
+        false, 'Latitud y longitud deben ser números.');
   }
   if (!latitud.isFinite || !longitud.isFinite) {
-    return const ResultadoValidacion(false, 'Latitud y longitud deben ser finitas.');
+    return const ResultadoValidacion(
+        false, 'Latitud y longitud deben ser finitas.');
   }
   if (latitud < -90 || latitud > 90) {
-    return const ResultadoValidacion(false, 'La latitud debe estar entre -90 y 90.');
+    return const ResultadoValidacion(
+        false, 'La latitud debe estar entre -90 y 90.');
   }
   if (longitud < -180 || longitud > 180) {
-    return const ResultadoValidacion(false, 'La longitud debe estar entre -180 y 180.');
+    return const ResultadoValidacion(
+        false, 'La longitud debe estar entre -180 y 180.');
   }
   if (latitud == 0 && longitud == 0) {
-    return const ResultadoValidacion(false, 'Coordenada (0,0): probable GPS sin posición.');
+    return const ResultadoValidacion(
+        false, 'Coordenada (0,0): probable GPS sin posición.');
   }
   return const ResultadoValidacion(true);
 }

@@ -44,7 +44,9 @@ class Favoritos extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final ok = await prefs.setString(_clave, jsonEncode(siguiente));
-      if (!ok) return 'No se pudo guardar la ruta. Revisa el almacenamiento del dispositivo.';
+      if (!ok) {
+        return 'No se pudo guardar la ruta. Revisa el almacenamiento del dispositivo.';
+      }
     } catch (_) {
       return 'No se pudo guardar la ruta. Revisa el almacenamiento del dispositivo.';
     }

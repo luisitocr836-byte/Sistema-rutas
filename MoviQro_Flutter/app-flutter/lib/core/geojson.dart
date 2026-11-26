@@ -4,8 +4,11 @@ import 'tipos.dart';
 /// Convierte una geometría GeoJSON LineString (columna `trazado_geojson` de la vista v_rutas)
 /// a una lista de coordenadas. GeoJSON usa [longitud, latitud].
 List<Coordenada> lineStringGeoJsonACoordenadas(Object? geojson) {
-  if (geojson is! Map || geojson['type'] != 'LineString' || geojson['coordinates'] is! List) {
-    throw const FormatException('Se esperaba una geometría GeoJSON LineString.');
+  if (geojson is! Map ||
+      geojson['type'] != 'LineString' ||
+      geojson['coordinates'] is! List) {
+    throw const FormatException(
+        'Se esperaba una geometría GeoJSON LineString.');
   }
   final coords = geojson['coordinates'] as List;
   final resultado = <Coordenada>[];

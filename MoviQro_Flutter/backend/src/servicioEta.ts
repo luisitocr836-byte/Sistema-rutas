@@ -84,7 +84,7 @@ export class ServicioEta {
 
     // 1) Llegadas: se registran siempre (no dependen del intervalo de cálculo) y solo con coordenada válida y vigente.
     let llegadas = 0;
-    if (ultima && validarCoordenadas(ultima.latitud, ultima.longitud).valido &&
+    if (ultima && ultima.origen === 'real' && validarCoordenadas(ultima.latitud, ultima.longitud).valido &&
         ahoraMs - ultima.timestampMs <= this.opciones.config.velocidad.edadMaximaMs) {
       for (const p of datosRuta.paradas) {
         if (distanciaHaversineM(ultima, p) <= this.opciones.config.radioLlegadaM) {

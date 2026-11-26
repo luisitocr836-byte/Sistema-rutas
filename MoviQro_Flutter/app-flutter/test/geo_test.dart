@@ -43,17 +43,22 @@ void main() {
 
   group('distancias', () {
     test('1 grado de latitud ≈ 111.19 km', () {
-      final d = distanciaHaversineM(const Coordenada(20, -99), const Coordenada(21, -99));
+      final d = distanciaHaversineM(
+          const Coordenada(20, -99), const Coordenada(21, -99));
       expect(d, closeTo(111195, 50));
     });
     test('misma coordenada = 0', () {
-      expect(distanciaHaversineM(const Coordenada(20.3, -99.9), const Coordenada(20.3, -99.9)), 0);
+      expect(
+          distanciaHaversineM(
+              const Coordenada(20.3, -99.9), const Coordenada(20.3, -99.9)),
+          0);
     });
     test('longitud de polilínea = suma de tramos', () {
       const a = Coordenada(20.38, -99.99);
       const b = Coordenada(20.39, -99.99);
       const c = Coordenada(20.39, -99.98);
-      expect(longitudPolilineaM([a, b, c]), closeTo(distanciaHaversineM(a, b) + distanciaHaversineM(b, c), 1e-6));
+      expect(longitudPolilineaM([a, b, c]),
+          closeTo(distanciaHaversineM(a, b) + distanciaHaversineM(b, c), 1e-6));
       expect(longitudPolilineaM([a]), 0);
     });
     test('proyección sobre la ruta y punto a lo largo', () {
@@ -65,7 +70,10 @@ void main() {
       expect(p.distanciaALineaM, lessThan(1));
     });
     test('proyectar exige al menos 2 vértices', () {
-      expect(() => proyectarEnRuta(const [Coordenada(20.3, -99.9)], const Coordenada(20.3, -99.9)), throwsArgumentError);
+      expect(
+          () => proyectarEnRuta(
+              const [Coordenada(20.3, -99.9)], const Coordenada(20.3, -99.9)),
+          throwsArgumentError);
     });
   });
 }

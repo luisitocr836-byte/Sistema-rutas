@@ -1,10 +1,10 @@
 -- =====================================================================
 -- MoviQro · Políticas de seguridad (RLS) y permisos
 --
--- Modelo (Avance 1, punto 5): lectura pública desde la app cliente; inserción de telemetría
--- restringida a dispositivos autenticados Y autorizados para esa unidad.
+-- Lectura pública de catálogos; los conductores consultan solo su perfil y envían
+-- telemetría mediante gps_recibir, autorizada por public.conductores.
 --   · Cliente (anon/authenticated): solo SELECT de catálogos y resultados.
---   · Transmisor (authenticated con fila en autorizaciones_transmision): INSERT en coordenadas_log.
+--   · Transmisor (authenticated con perfil activo en conductores): RPC gps_recibir.
 --   · Worker ETA / simulador (service_role, clave solo en servidor): escribe estimaciones, etc.
 --     service_role omite RLS por diseño de Supabase; su clave NUNCA debe ir en la app.
 -- =====================================================================
@@ -13,6 +13,7 @@ set search_path = public, extensions;
 alter table public.rutas                      enable row level security;
 alter table public.paradas                    enable row level security;
 alter table public.unidades                   enable row level security;
+alter table public.conductores                enable row level security;
 alter table public.coordenadas_log            enable row level security;
 alter table public.estimaciones_eta           enable row level security;
 alter table public.incidencias_viales         enable row level security;
@@ -23,8 +24,9 @@ revoke insert, update, delete, truncate on all tables in schema public from anon
 grant  select on public.rutas, public.paradas, public.unidades, public.coordenadas_log,
                  public.estimaciones_eta, public.incidencias_viales to anon, authenticated;
 grant  select on public.v_rutas, public.v_paradas, public.v_incidencias, public.v_mae_por_ruta to anon, authenticated;
-grant  select on public.autorizaciones_transmision to authenticated;
-grant  insert on public.coordenadas_log to authenticated;
+revoke all on public.conductores from public, anon, authenticated;
+grant  select on public.conductores to authenticated;
+revoke all on public.autorizaciones_transmision from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- Lectura pública de catálogos
@@ -40,7 +42,8 @@ create policy paradas_lectura_publica on public.paradas
 
 drop policy if exists unidades_lectura_publica on public.unidades;
 create policy unidades_lectura_publica on public.unidades
-  for select to anon, authenticated using (estado_operativo = 'activa');
+  for select to anon, authenticated
+  using (estado_operativo in ('activa', 'en_ruta', 'desvio'));
 
 drop policy if exists incidencias_lectura_publica on public.incidencias_viales;
 create policy incidencias_lectura_publica on public.incidencias_viales
@@ -56,32 +59,38 @@ create policy coordenadas_lectura_reciente on public.coordenadas_log
   for select to anon, authenticated using (fecha_hora > now() - interval '24 hours');
 
 -- ---------------------------------------------------------------------
--- Autorización de transmisores
+-- Perfil de conductor autenticado
 -- ---------------------------------------------------------------------
-drop policy if exists autorizacion_propia on public.autorizaciones_transmision;
-create policy autorizacion_propia on public.autorizaciones_transmision
+drop policy if exists "Conductor consulta su perfil" on public.conductores;
+drop policy if exists conductor_consulta_su_perfil on public.conductores;
+create policy conductor_consulta_su_perfil on public.conductores
   for select to authenticated using (auth_user_id = (select auth.uid()));
 
--- Inserción de telemetría: usuario autenticado, autorizado para ESA unidad, unidad activa,
--- origen 'real' (el origen 'simulado' solo lo inserta service_role) y ruta coherente.
+-- La tabla no admite escrituras directas desde clientes; la RPC valida en una función privada.
 drop policy if exists coordenadas_insertar_autorizado on public.coordenadas_log;
-create policy coordenadas_insertar_autorizado on public.coordenadas_log
+drop policy if exists coordenadas_insertar_conductor_principal on public.coordenadas_log;
+create policy coordenadas_insertar_conductor_principal on public.coordenadas_log
   for insert to authenticated
   with check (
     origen_dato = 'real'
+    and gps_rol = 'principal'
+    and gps_usuario = (select auth.uid())
     and exists (
       select 1
-        from public.autorizaciones_transmision a
-        join public.unidades u on u.id_unidad = a.id_unidad
-       where a.auth_user_id = (select auth.uid())
-         and a.id_unidad = coordenadas_log.id_unidad
-         and u.estado_operativo = 'activa'
-         and (coordenadas_log.id_ruta is null or coordenadas_log.id_ruta = u.id_ruta)
+        from public.conductores c
+        join public.unidades u on u.id_unidad = c.id_unidad
+       where c.auth_user_id = (select auth.uid())
+         and c.id_conductor = coordenadas_log.id_conductor
+         and c.id_unidad = coordenadas_log.id_unidad
+         and c.activo
+         and c.rol_gps = 'principal'
+         and u.estado_operativo in ('activa', 'en_ruta', 'desvio')
+         and u.id_ruta is not null
+         and coordenadas_log.id_ruta = u.id_ruta
     )
   );
 
--- Nota: el modo "Demostración" de la app NO escribe en la base de datos; el simulador GPS
--- (carpeta simulador-gps) usa service_role desde un equipo de confianza y marca origen_dato='simulado'.
+revoke insert on public.coordenadas_log from anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- Funciones: solo las necesarias para clientes; fn_registrar_llegada solo service_role.

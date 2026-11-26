@@ -46,10 +46,12 @@ describe('ServicioEta.procesarUnidad', () => {
     expect(e.etaEstimadoMin).toBeGreaterThan(0);
     expect(e.esSimulado).toBe(false);
   });
-  it('lecturas simuladas se guardan marcadas como es_simulado = true', async () => {
+  it('lecturas simuladas no crean ETAs ni registran llegadas', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(2) + 200, { origen: 'simulado' })]);
-    await crear(repo).servicio.procesarUnidad(1);
-    expect(repo.estimaciones[0].esSimulado).toBe(true);
+    const resultado = await crear(repo).servicio.procesarUnidad(1);
+    expect(resultado.estado).toBe('sin_eta');
+    expect(repo.estimaciones).toHaveLength(0);
+    expect(repo.llegadas).toHaveLength(0);
   });
   it('respeta el intervalo mínimo por unidad', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(2) + 200)]);

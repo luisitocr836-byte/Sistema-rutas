@@ -41,13 +41,16 @@ bool velocidadEsConfiable(
   ConfigVelocidad config = configVelocidadPorDefecto,
 ]) {
   final v = lectura.velocidadKmh;
-  if (v == null || !v.isFinite || v < 0 || v > config.velocidadMaximaKmh) return false;
+  if (v == null || !v.isFinite || v < 0 || v > config.velocidadMaximaKmh) {
+    return false;
+  }
   final p = lectura.precisionM;
   if (p != null && p > config.precisionMaximaM) return false;
   return true;
 }
 
-bool estaDetenida(double? velocidadKmh, [ConfigVelocidad config = configVelocidadPorDefecto]) =>
+bool estaDetenida(double? velocidadKmh,
+        [ConfigVelocidad config = configVelocidadPorDefecto]) =>
     velocidadKmh != null && velocidadKmh < config.umbralDetenidaKmh;
 
 /// Suavizado exponencial (EMA) sobre las lecturas cuya velocidad sea confiable.
@@ -60,15 +63,20 @@ double? suavizarVelocidadKmh(
   for (final l in lecturas) {
     if (!velocidadEsConfiable(l, config)) continue;
     final v = l.velocidadKmh!;
-    ema = ema == null ? v : config.alfaSuavizado * v + (1 - config.alfaSuavizado) * ema;
+    ema = ema == null
+        ? v
+        : config.alfaSuavizado * v + (1 - config.alfaSuavizado) * ema;
   }
   return ema;
 }
 
 /// Clasificación orientativa de la condición de tráfico a partir de la relación entre la velocidad
 /// suavizada y una velocidad de referencia. Es una heurística de presentación, NO una medición de tráfico.
-CondicionTrafico clasificarCondicionTrafico(double? velocidadSuavizadaKmh, double velocidadReferenciaKmh) {
-  if (velocidadSuavizadaKmh == null || velocidadReferenciaKmh <= 0) return CondicionTrafico.desconocido;
+CondicionTrafico clasificarCondicionTrafico(
+    double? velocidadSuavizadaKmh, double velocidadReferenciaKmh) {
+  if (velocidadSuavizadaKmh == null || velocidadReferenciaKmh <= 0) {
+    return CondicionTrafico.desconocido;
+  }
   final razon = velocidadSuavizadaKmh / velocidadReferenciaKmh;
   if (razon >= 0.75) return CondicionTrafico.fluido;
   if (razon >= 0.4) return CondicionTrafico.moderado;

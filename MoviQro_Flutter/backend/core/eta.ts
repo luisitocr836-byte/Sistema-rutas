@@ -19,11 +19,6 @@ export interface ConfigEta {
    * VALOR INICIAL SIN CALIBRAR: debe ajustarse con el MAE de la validación de campo.
    */
   pesoProveedor: number;
-  /**
-   * Velocidad media (km/h) que se usa SOLO en el respaldo cuando el proveedor falla y la
-   * unidad no tiene velocidad confiable. Supuesto configurable, sin calibrar.
-   */
-  velocidadRespaldoKmh: number;
   /** Velocidad de referencia (km/h) para clasificar la condición de tráfico. */
   velocidadReferenciaKmh: number;
   /** Margen en metros para considerar que la unidad llegó a la parada. */
@@ -33,7 +28,6 @@ export interface ConfigEta {
 export const CONFIG_ETA_POR_DEFECTO: ConfigEta = {
   velocidad: CONFIG_VELOCIDAD_POR_DEFECTO,
   pesoProveedor: 0.6,
-  velocidadRespaldoKmh: 15,
   velocidadReferenciaKmh: 30,
   radioLlegadaM: 40,
 };
@@ -96,7 +90,7 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
   const advertencias: string[] = [];
 
   const ultima = entrada.lecturas.length > 0 ? entrada.lecturas[entrada.lecturas.length - 1] : undefined;
-  if (!ultima) {
+  if (!ultima || ultima.origen !== 'real') {
     return { estado: 'sin_datos_gps', mensaje: 'Aún no hay posiciones GPS de esta unidad.', advertencias };
   }
   const valid = validarCoordenadas(ultima.latitud, ultima.longitud);
@@ -124,7 +118,7 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     };
   }
 
-  const lecturasValidas = entrada.lecturas.filter((l) => validarCoordenadas(l.latitud, l.longitud).valido);
+  const lecturasValidas = entrada.lecturas.filter((l) => l.origen === 'real' && validarCoordenadas(l.latitud, l.longitud).valido);
   const velocidadSuavizada = suavizarVelocidadKmh(lecturasValidas, config.velocidad);
   const detenida = estaDetenida(velocidadSuavizada, config.velocidad);
   const velConfiable = velocidadEsConfiable(ultima, config.velocidad) && velocidadSuavizada !== null;
@@ -166,8 +160,7 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     if (velConfiable && velParaTiempo !== null) {
       velKmh = velParaTiempo;
     } else {
-      velKmh = config.velocidadRespaldoKmh;
-      advertencias.push(`Sin velocidad confiable: se asumió ${config.velocidadRespaldoKmh} km/h (supuesto configurable).`);
+      return { estado: 'sin_datos_gps', mensaje: 'Tiempo de llegada no disponible: sin velocidad real confiable.', advertencias };
     }
     etaMin = distanciaM / 1000 / velKmh * 60;
   }
@@ -182,7 +175,7 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     condicionTrafico: clasificarCondicionTrafico(velocidadSuavizada, config.velocidadReferenciaKmh),
     fuenteCalculo: fuente,
     unidadDetenida: detenida,
-    esSimulado: ultima.origen === 'simulado',
+    esSimulado: false,
     advertencias,
     latenciaCalculoMs: Date.now() - t0,
   };

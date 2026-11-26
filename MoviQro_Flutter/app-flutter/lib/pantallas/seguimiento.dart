@@ -30,7 +30,8 @@ class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
   @override
   Widget build(BuildContext context) {
     final datos = context.watch<DatosModelo>();
-    final rp = (_numero != null ? datos.rutaPorNumero(_numero!) : null) ?? (datos.rutas.isEmpty ? null : datos.rutas.first);
+    final rp = (_numero != null ? datos.rutaPorNumero(_numero!) : null) ??
+        (datos.rutas.isEmpty ? null : datos.rutas.first);
     final unidad = rp == null ? null : datos.unidadDeRuta(rp.ruta.idRuta);
     final est = unidad == null ? null : datos.estimaciones[unidad.idUnidad];
 
@@ -58,18 +59,28 @@ class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              datos.modo == ModoDatos.local ? 'Modo demostración: unidades simuladas' : 'Conexión en vivo: ${datos.estadoRealtime.name}',
+              datos.modo == ModoDatos.local
+                  ? 'Modo demostración: unidades simuladas'
+                  : 'Conexión en vivo: ${datos.estadoRealtime.name}',
               style: const TextStyle(color: Colores.atenuado, fontSize: 11),
             ),
           ),
           const SizedBox(height: 10),
-          MapaRuta(rutas: [rp], unidades: datos.unidades, altura: 280, idParadaObjetivo: est?.idParadaObjetivo),
+          MapaRuta(
+              rutas: [rp],
+              unidades: datos.unidades,
+              altura: 280,
+              idParadaObjetivo: est?.idParadaObjetivo),
           const SizedBox(height: 14),
           PanelSeguimiento(rutaConParadas: rp),
           const SizedBox(height: 16),
-          const Text('Paradas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text('Paradas',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
-          ListaParadas(paradas: rp.paradas, idParadaObjetivo: est?.idParadaObjetivo, color: colorDeHex(rp.ruta.colorHex)),
+          ListaParadas(
+              paradas: rp.paradas,
+              idParadaObjetivo: est?.idParadaObjetivo,
+              color: colorDeHex(rp.ruta.colorHex)),
         ],
       ],
     );

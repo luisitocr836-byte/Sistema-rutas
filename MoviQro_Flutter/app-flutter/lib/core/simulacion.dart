@@ -21,9 +21,15 @@ class SimuladorUnidad {
     required int tiempoInicialMs,
   })  : _distanciaM = inicioM,
         _tiempoMs = tiempoInicialMs {
-    if (trazado.length < 2) throw ArgumentError('El trazado necesita al menos 2 puntos.');
-    if (!(velocidadKmh > 0)) throw ArgumentError('La velocidad simulada debe ser mayor que 0.');
-    if (!(intervaloS > 0)) throw ArgumentError('El intervalo debe ser mayor que 0.');
+    if (trazado.length < 2) {
+      throw ArgumentError('El trazado necesita al menos 2 puntos.');
+    }
+    if (!(velocidadKmh > 0)) {
+      throw ArgumentError('La velocidad simulada debe ser mayor que 0.');
+    }
+    if (!(intervaloS > 0)) {
+      throw ArgumentError('El intervalo debe ser mayor que 0.');
+    }
     largoTrazadoM = longitudPolilineaM(trazado);
     if (_distanciaM > largoTrazadoM) _distanciaM = largoTrazadoM;
   }

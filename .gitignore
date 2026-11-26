@@ -1,0 +1,52 @@
+# IntelliJ IDEA y Android Studio
+.idea/
+*.iml
+
+# Gradle
+.gradle/
+**/local.properties
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+
+# Node.js
+node_modules/
+
+# Credenciales y configuraciones privadas
+.env
+.env.*
+!.env.example
+**/config/app.json
+key.properties
+*.jks
+*.keystore
+
+# Credenciales y configuraciones privadas
+.env
+.env.*
+!.env.example
+
+**/config/app.json
+**/local.properties
+**/key.properties
+
+# Certificados de firma
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Archivos generados
+**/node_modules/
+**/build/
+**/.dart_tool/
+**/.gradle/
+**/.idea/
+*.apk
+*.aab
+
+# Repositorio duplicado
+/Sistema-rutas/

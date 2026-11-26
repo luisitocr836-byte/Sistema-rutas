@@ -30,7 +30,8 @@ class _PantallaRaizState extends State<PantallaRaiz> {
   Widget build(BuildContext context) {
     final paginas = <Widget>[
       PantallaInicio(irARutas: _irARutas),
-      PantallaRutas(key: ValueKey('rutas_$_versionRutas'), consultaInicial: _consulta),
+      PantallaRutas(
+          key: ValueKey('rutas_$_versionRutas'), consultaInicial: _consulta),
       const PantallaMapa(),
       const PantallaSeguimiento(),
       PantallaFavoritos(irARutas: () => _irARutas('')),
@@ -47,11 +48,23 @@ class _PantallaRaizState extends State<PantallaRaiz> {
         selectedIndex: _indice,
         onDestinationSelected: (i) => setState(() => _indice = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Inicio'),
+          NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Inicio'),
           NavigationDestination(icon: Icon(Icons.alt_route), label: 'Rutas'),
-          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Mapa'),
-          NavigationDestination(icon: Icon(Icons.directions_bus_outlined), selectedIcon: Icon(Icons.directions_bus), label: 'Seguimiento'),
-          NavigationDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star), label: 'Favoritos'),
+          NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map),
+              label: 'Mapa'),
+          NavigationDestination(
+              icon: Icon(Icons.directions_bus_outlined),
+              selectedIcon: Icon(Icons.directions_bus),
+              label: 'Seguimiento'),
+          NavigationDestination(
+              icon: Icon(Icons.star_border),
+              selectedIcon: Icon(Icons.star),
+              label: 'Favoritos'),
         ],
       ),
     );

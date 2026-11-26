@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG_ETA_POR_DEFECTO,
   calcularEta,
   clasificarCondicionTrafico,
   estaDetenida,
@@ -75,9 +74,16 @@ describe('calcularEta · con proveedor vial', () => {
     const r = await calcularEta({ ...base, lecturas: [lectura(posParada(2) + 100, { velocidadKmh: null })], proveedor: proveedorFijo({ duracionS: 90 }) });
     expect(r.etaMin).toBeCloseTo(1.5, 6);
   });
-  it('marca esSimulado cuando la lectura es simulada', async () => {
-    const r = await calcularEta({ ...base, lecturas: [lectura(posParada(2) + 100, { origen: 'simulado' })], proveedor: proveedorFijo() });
-    expect(r.esSimulado).toBe(true);
+  it('rechaza lecturas simuladas sin consultar al proveedor', async () => {
+    const proveedor = proveedorFijo();
+    const r = await calcularEta({
+      ...base,
+      lecturas: [lectura(posParada(2) + 100, { origen: 'simulado' })],
+      proveedor,
+    });
+    expect(r.estado).toBe('sin_datos_gps');
+    expect(r.etaMin).toBeUndefined();
+    expect(proveedor.llamadas).toBe(0);
   });
 });
 
@@ -96,12 +102,21 @@ describe('calcularEta · respaldo cuando falla el proveedor', () => {
     const r = await calcularEta({ ...base, lecturas: [lectura(posParada(2) + 100)], proveedor: null });
     expect(r.fuenteCalculo).toBe('respaldo_ruta');
   });
-  it('sin velocidad confiable usa la velocidad de respaldo configurada y avisa del supuesto', async () => {
+  it('sin velocidad confiable ni duración vial no calcula ETA', async () => {
     const m = posParada(2) + 100;
     const r = await calcularEta({ ...base, lecturas: [lectura(m, { velocidadKmh: null })], proveedor: proveedorQueFalla });
-    const distancia = posParada(3) - m;
-    expect(r.etaMin).toBeCloseTo((distancia / 1000 / CONFIG_ETA_POR_DEFECTO.velocidadRespaldoKmh) * 60, 1);
-    expect(r.advertencias.join(' ')).toMatch(/supuesto/);
+    expect(r.estado).toBe('sin_datos_gps');
+    expect(r.etaMin).toBeUndefined();
+    expect(r.distanciaRestanteM).toBeUndefined();
+  });
+  it('sin velocidad confiable usa una duración vial válida', async () => {
+    const r = await calcularEta({
+      ...base,
+      lecturas: [lectura(posParada(2) + 100, { velocidadKmh: null })],
+      proveedor: proveedorFijo({ duracionS: 90 }),
+    });
+    expect(r.estado).toBe('ok');
+    expect(r.etaMin).toBeCloseTo(1.5, 6);
   });
   it('es determinista: misma entrada → mismo resultado', async () => {
     const e = { ...base, lecturas: [lectura(500)], proveedor: proveedorQueFalla };

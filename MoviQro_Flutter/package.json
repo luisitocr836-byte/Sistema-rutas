@@ -9,7 +9,6 @@
     "test": "npm --prefix backend test",
     "typecheck": "npm --prefix backend run typecheck",
     "worker": "npm --prefix backend run worker",
-    "simulador": "npm --prefix backend run simulador --",
     "datos:generar": "npm --prefix backend run datos:generar"
   }
 }

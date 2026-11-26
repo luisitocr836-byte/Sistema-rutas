@@ -11,7 +11,9 @@ class Coordenada {
 
   @override
   bool operator ==(Object other) =>
-      other is Coordenada && other.latitud == latitud && other.longitud == longitud;
+      other is Coordenada &&
+      other.latitud == latitud &&
+      other.longitud == longitud;
 
   @override
   int get hashCode => Object.hash(latitud, longitud);
@@ -202,7 +204,15 @@ class Unidad {
     this.ultimoOrigenDato,
   });
 
-  bool get tienePosicion => ultimaLatitud != null && ultimaLongitud != null;
+  bool get tienePosicion {
+    final t = DateTime.tryParse(ultimaActualizacion ?? '');
+    final edad = t == null ? 999 : DateTime.now().difference(t).inSeconds;
+    return ultimoOrigenDato == OrigenDato.real &&
+        edad >= -5 &&
+        edad <= 30 &&
+        ultimaLatitud != null &&
+        ultimaLongitud != null;
+  }
 
   Unidad conPosicion({
     required double latitud,
@@ -289,7 +299,10 @@ class RespuestaRuteo {
   final double distanciaM;
   final double duracionS;
   final FuenteCalculo fuente;
-  const RespuestaRuteo({required this.distanciaM, required this.duracionS, required this.fuente});
+  const RespuestaRuteo(
+      {required this.distanciaM,
+      required this.duracionS,
+      required this.fuente});
 }
 
 abstract class ProveedorRuteo {

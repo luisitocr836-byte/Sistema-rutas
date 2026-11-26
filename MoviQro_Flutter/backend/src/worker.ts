@@ -31,6 +31,7 @@ async function main() {
   const canal = db
     .channel('worker-eta')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coordenadas_log' }, async (payload) => {
+      if ((payload.new as { gps_rol?: string }).gps_rol !== 'principal' || (payload.new as { origen_dato?: string }).origen_dato !== 'real') return;
       const idUnidad = Number((payload.new as { id_unidad?: unknown }).id_unidad);
       if (!Number.isInteger(idUnidad) || enCurso.has(idUnidad)) return;
       enCurso.add(idUnidad);

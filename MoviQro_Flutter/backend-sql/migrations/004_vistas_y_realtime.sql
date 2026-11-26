@@ -36,7 +36,7 @@ select u.id_ruta,
        max(e.error_absoluto_min)           as max_error_min
   from public.estimaciones_eta e
   join public.unidades u on u.id_unidad = e.id_unidad
- where e.tiempo_real_min is not null and not e.es_simulado
+ where e.tiempo_real_min is not null and e.origen_dato = 'real' and not e.es_simulado
  group by u.id_ruta;
 
 -- ---------------------------------------------------------------------

@@ -189,6 +189,7 @@ as $$
     from public.estimaciones_eta e
     join public.unidades u on u.id_unidad = e.id_unidad
    where e.tiempo_real_min is not null
+     and (e.origen_dato = 'real' or (p_incluir_simulados and e.origen_dato = 'simulado'))
      and (p_incluir_simulados or not e.es_simulado)
      and (p_id_ruta is null or u.id_ruta = p_id_ruta)
      and (p_desde is null or e.fecha_calculo >= p_desde);

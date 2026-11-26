@@ -15,12 +15,15 @@ class BufferTelemetria {
   final int capacidad;
   List<LecturaGps> _cola = [];
   bool _vaciando = false;
+  bool _limpiarSolicitado = false;
 
   /// Lecturas descartadas por desbordamiento desde que se creó el buffer.
   int descartadas = 0;
 
   BufferTelemetria([this.capacidad = capacidadBufferPorDefecto]) {
-    if (capacidad < 1) throw ArgumentError('La capacidad debe ser un entero >= 1.');
+    if (capacidad < 1) {
+      throw ArgumentError('La capacidad debe ser un entero >= 1.');
+    }
   }
 
   int get tamano => _cola.length;
@@ -33,10 +36,20 @@ class BufferTelemetria {
     }
   }
 
+  void limpiar() {
+    _cola.clear();
+    _limpiarSolicitado = true;
+  }
+
   /// Intenta enviar todo lo acumulado en una sola ráfaga. Si [enviar] lanza, las lecturas se
   /// conservan y se devuelve el error. Si ya hay un envío en curso no hace nada.
-  Future<ResultadoVaciado> vaciar(Future<void> Function(List<LecturaGps> lote) enviar) async {
-    if (_vaciando || _cola.isEmpty) return const ResultadoVaciado(0);
+  Future<ResultadoVaciado> vaciar(
+      Future<void> Function(List<LecturaGps> lote) enviar) async {
+    if (_vaciando) return const ResultadoVaciado(0);
+    if (_cola.isEmpty) {
+      _limpiarSolicitado = false;
+      return const ResultadoVaciado(0);
+    }
     _vaciando = true;
     final lote = _cola;
     _cola = [];
@@ -44,14 +57,17 @@ class BufferTelemetria {
       await enviar(lote);
       return ResultadoVaciado(lote.length);
     } catch (e) {
-      _cola = [...lote, ..._cola];
-      while (_cola.length > capacidad) {
-        _cola.removeAt(0);
-        descartadas++;
+      if (!_limpiarSolicitado) {
+        _cola = [...lote, ..._cola];
+        while (_cola.length > capacidad) {
+          _cola.removeAt(0);
+          descartadas++;
+        }
       }
       return ResultadoVaciado(0, e.toString());
     } finally {
       _vaciando = false;
+      _limpiarSolicitado = false;
     }
   }
 
@@ -74,7 +90,9 @@ Map<String, Object?> aFilaCoordenadasLog(int idUnidad, LecturaGps l) {
     'longitud': l.longitud,
     'velocidad_kmh': vel == null ? null : (vel * 100).round() / 100,
     'precision_gps_m': p != null && p.isFinite && p >= 0 ? p : null,
-    'fecha_hora': DateTime.fromMillisecondsSinceEpoch(l.timestampMs, isUtc: true).toIso8601String(),
+    'fecha_hora':
+        DateTime.fromMillisecondsSinceEpoch(l.timestampMs, isUtc: true)
+            .toIso8601String(),
     'origen_dato': l.origen.db,
   };
 }

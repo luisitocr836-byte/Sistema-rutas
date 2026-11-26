@@ -24,7 +24,9 @@ double errorAbsolutoMin(double etaEstimadoMin, double tiempoRealMin) =>
     (etaEstimadoMin - tiempoRealMin).abs();
 
 double errorPorcentual(double etaEstimadoMin, double tiempoRealMin) {
-  if (tiempoRealMin <= 0) throw ArgumentError('El tiempo real debe ser mayor que cero.');
+  if (tiempoRealMin <= 0) {
+    throw ArgumentError('El tiempo real debe ser mayor que cero.');
+  }
   return errorAbsolutoMin(etaEstimadoMin, tiempoRealMin) / tiempoRealMin * 100;
 }
 
@@ -57,10 +59,21 @@ ResumenError calcularMae(List<ObservacionEta> observaciones) {
   final validas = observaciones.where(esObservacionValida).toList();
   final descartadas = observaciones.length - validas.length;
   if (validas.isEmpty) {
-    return ResumenError(n: 0, descartadas: descartadas, maeMin: null, mapePct: null, maxErrorMin: null);
+    return ResumenError(
+        n: 0,
+        descartadas: descartadas,
+        maeMin: null,
+        mapePct: null,
+        maxErrorMin: null);
   }
-  final errores = [for (final o in validas) errorAbsolutoMin(o.etaEstimadoMin!, o.tiempoRealMin!)];
-  final porcentuales = [for (final o in validas) errorPorcentual(o.etaEstimadoMin!, o.tiempoRealMin!)];
+  final errores = [
+    for (final o in validas)
+      errorAbsolutoMin(o.etaEstimadoMin!, o.tiempoRealMin!)
+  ];
+  final porcentuales = [
+    for (final o in validas)
+      errorPorcentual(o.etaEstimadoMin!, o.tiempoRealMin!)
+  ];
   double suma(List<double> xs) => xs.fold(0.0, (a, b) => a + b);
   var maximo = errores.first;
   for (final e in errores) {

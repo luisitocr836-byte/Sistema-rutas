@@ -11,13 +11,23 @@ import 'comunes.dart';
 /// siguiente parada. Nunca muestra un ETA inventado: si falta la estimación lo dice.
 class PanelSeguimiento extends StatelessWidget {
   final RutaConParadas rutaConParadas;
-  const PanelSeguimiento({super.key, required this.rutaConParadas});
+  final int? idParadaObjetivo;
+  const PanelSeguimiento({
+    super.key,
+    required this.rutaConParadas,
+    this.idParadaObjetivo,
+  });
 
   @override
   Widget build(BuildContext context) {
     final datos = context.watch<DatosModelo>();
     final unidad = datos.unidadDeRuta(rutaConParadas.ruta.idRuta);
-    final est = unidad == null ? null : datos.estimaciones[unidad.idUnidad];
+    final est = unidad == null
+        ? null
+        : idParadaObjetivo == null
+            ? datos.estimacionSiguiente(unidad.idUnidad, rutaConParadas) ??
+                datos.estimaciones[unidad.idUnidad]
+            : datos.estimacionParaParada(unidad.idUnidad, idParadaObjetivo!);
 
     return RelojBuilder(builder: (context, ahora) {
       final estado = estadoDeUnidad(unidad, ahora);

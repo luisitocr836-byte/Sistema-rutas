@@ -7,6 +7,8 @@ export interface ConfigVelocidad {
   precisionMaximaM: number;
   /** Edad máxima (ms) de un registro para considerarlo vigente. */
   edadMaximaMs: number;
+  /** Tolerancia máxima de reloj futuro para una lectura de dispositivo. */
+  toleranciaFuturaMs: number;
   /** Velocidad máxima verosímil (km/h) para un autobús urbano; mayores se descartan. */
   velocidadMaximaKmh: number;
   /** Factor del suavizado exponencial (0..1). Mayor = reacciona más rápido. */
@@ -17,6 +19,7 @@ export const CONFIG_VELOCIDAD_POR_DEFECTO: ConfigVelocidad = {
   umbralDetenidaKmh: 2,
   precisionMaximaM: 50,
   edadMaximaMs: 60_000,
+  toleranciaFuturaMs: 5_000,
   velocidadMaximaKmh: 110,
   alfaSuavizado: 0.4,
 };
@@ -27,7 +30,9 @@ export function esRegistroAntiguo(
   ahoraMs: number,
   config: ConfigVelocidad = CONFIG_VELOCIDAD_POR_DEFECTO,
 ): boolean {
-  return ahoraMs - lectura.timestampMs > config.edadMaximaMs;
+  if (!Number.isFinite(lectura.timestampMs)) return true;
+  const edad = ahoraMs - lectura.timestampMs;
+  return edad > config.edadMaximaMs || edad < -config.toleranciaFuturaMs;
 }
 
 /** Una velocidad es "confiable" si existe, es verosímil y la precisión GPS es buena. */

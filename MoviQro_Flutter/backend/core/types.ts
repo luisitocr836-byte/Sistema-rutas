@@ -106,6 +106,8 @@ export interface RespuestaRuteo {
   distanciaM: number;
   duracionS: number;
   fuente: Exclude<FuenteCalculo, 'respaldo_ruta'>;
+  /** Geometría de la ruta calculada, necesaria para validarla contra el trazado asignado. */
+  trazado?: Coordenada[];
 }
 
 export interface ProveedorRuteo {

@@ -6,7 +6,6 @@ import { AHORA, PARADAS, RUTA, lectura, proveedorFijo, proveedorQueFalla, unidad
 
 class RepoMemoria implements RepositorioEta {
   estimaciones: NuevaEstimacion[] = [];
-  llegadas: { idUnidad: number; idParada: number; momento: Date }[] = [];
   constructor(
     public unidad: Unidad | null = unidadBase,
     public lecturas: LecturaGps[] = [],
@@ -16,7 +15,6 @@ class RepoMemoria implements RepositorioEta {
   async obtenerRutaConParadas() { return this.ruta; }
   async obtenerLecturasRecientes() { return this.lecturas; }
   async guardarEstimacion(e: NuevaEstimacion) { this.estimaciones.push(e); }
-  async registrarLlegada(idUnidad: number, idParada: number, momento: Date) { this.llegadas.push({ idUnidad, idParada, momento }); return 1; }
   async obtenerObservaciones(): Promise<ObservacionEta[]> { return []; }
 }
 
@@ -34,14 +32,16 @@ function crear(repo: RepoMemoria, proveedor = proveedorFijo(), reloj = { t: AHOR
 }
 
 describe('ServicioEta.procesarUnidad', () => {
-  it('flujo completo: última coordenada → siguiente parada → ETA → estimación guardada', async () => {
+  it('flujo completo: guarda ETAs de las paradas pendientes sobre la ruta', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(2) + 200)]);
     const { servicio } = crear(repo);
     const r = await servicio.procesarUnidad(1);
     expect(r.estado).toBe('estimacion_guardada');
-    expect(repo.estimaciones).toHaveLength(1);
+    expect(repo.estimaciones.length).toBeGreaterThan(1);
     const e = repo.estimaciones[0];
     expect(e.idParadaObjetivo).toBe(PARADAS.find((p) => p.ordenSecuencia === 3)!.idParada);
+    expect(repo.estimaciones.every((estimacion) =>
+      PARADAS.find((p) => p.idParada === estimacion.idParadaObjetivo)!.ordenSecuencia >= 3)).toBe(true);
     expect(e.fuenteCalculo).toBe('osrm');
     expect(e.etaEstimadoMin).toBeGreaterThan(0);
     expect(e.esSimulado).toBe(false);
@@ -51,7 +51,6 @@ describe('ServicioEta.procesarUnidad', () => {
     const resultado = await crear(repo).servicio.procesarUnidad(1);
     expect(resultado.estado).toBe('sin_eta');
     expect(repo.estimaciones).toHaveLength(0);
-    expect(repo.llegadas).toHaveLength(0);
   });
   it('respeta el intervalo mínimo por unidad', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(2) + 200)]);
@@ -62,7 +61,7 @@ describe('ServicioEta.procesarUnidad', () => {
     reloj.t += 4_000; // ya pasaron 6 s
     repo.lecturas = [lectura(posParada(2) + 300, { timestampMs: reloj.t - 1000 })];
     expect((await servicio.procesarUnidad(1)).estado).toBe('estimacion_guardada');
-    expect(repo.estimaciones).toHaveLength(2);
+    expect(repo.estimaciones).toHaveLength(6);
   });
   it('si el proveedor falla igualmente guarda la estimación con fuente respaldo_ruta', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(2) + 200)]);
@@ -81,18 +80,16 @@ describe('ServicioEta.procesarUnidad', () => {
     expect(r.estado).toBe('sin_eta');
     expect(viejo.estimaciones).toHaveLength(0);
   });
-  it('registra la llegada (tiempo real observado) cuando la unidad entra al radio de una parada', async () => {
+  it('no inventa una llegada a partir de una sola lectura cercana a la parada', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(3) + 5)]);
     const r = await crear(repo).servicio.procesarUnidad(1);
-    expect(repo.llegadas).toHaveLength(1);
-    expect(repo.llegadas[0].idParada).toBe(PARADAS.find((p) => p.ordenSecuencia === 3)!.idParada);
-    expect(r.llegadasRegistradas).toBe(1);
-    expect(r.estado).toBe('ya_en_parada'); // no se crea una estimación hacia la parada donde ya está
-    expect(repo.estimaciones).toHaveLength(0);
+    expect(r.llegadasRegistradas).toBe(0);
+    expect(repo.estimaciones.some((estimacion) =>
+      estimacion.idParadaObjetivo === PARADAS.find((p) => p.ordenSecuencia === 3)!.idParada)).toBe(false);
   });
-  it('no registra llegadas con una lectura antigua', async () => {
+  it('no estima una llegada con una lectura antigua', async () => {
     const repo = new RepoMemoria(unidadBase, [lectura(posParada(3) + 5, { timestampMs: AHORA - 600_000 })]);
-    await crear(repo).servicio.procesarUnidad(1);
-    expect(repo.llegadas).toHaveLength(0);
+    const resultado = await crear(repo).servicio.procesarUnidad(1);
+    expect(resultado.llegadasRegistradas).toBe(0);
   });
 });

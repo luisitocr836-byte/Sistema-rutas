@@ -1,7 +1,6 @@
 import {
-  calcularEta,
+  calcularEtasParadas,
   distanciaHaversineM,
-  validarCoordenadas,
   type ConfigEta,
   type Parada,
   type ProveedorRuteo,
@@ -25,8 +24,10 @@ export type EstadoProcesamiento =
   | 'estimacion_guardada'
   | 'omitido_por_intervalo'
   | 'unidad_no_encontrada'
+  | 'unidad_no_operativa'
   | 'unidad_sin_ruta'
   | 'ruta_no_encontrada'
+  | 'ruta_inactiva'
   | 'sin_eta'
   | 'ya_en_parada';
 
@@ -34,13 +35,13 @@ export interface ResultadoProcesamiento {
   estado: EstadoProcesamiento;
   detalle: string;
   eta?: ResultadoEta;
+  /** Siempre 0 hasta disponer de una identidad de recorrido y llegada evidenciada. */
   llegadasRegistradas: number;
 }
 
 /**
  * Orquesta el flujo del Objetivo 4 para una unidad cada vez que llega una lectura:
- *   última coordenada → ruta asignada → siguiente parada → distancia vial → ETA → guardar estimación,
- *   y, si la unidad llegó a alguna parada, registrar el tiempo real observado (para el MAE).
+ *   última coordenada → ruta asignada → paradas pendientes → distancia vial → ETA → guardar estimaciones.
  */
 export class ServicioEta {
   private readonly ultimoCalculo = new Map<number, number>();
@@ -73,34 +74,34 @@ export class ServicioEta {
 
     const unidad = await this.repo.obtenerUnidad(idUnidad);
     if (!unidad) return { estado: 'unidad_no_encontrada', detalle: `Unidad ${idUnidad} no existe.`, llegadasRegistradas: 0 };
+    if (unidad.estadoOperativo !== 'activa') {
+      return { estado: 'unidad_no_operativa', detalle: `La unidad ${unidad.numeroEconomico} no está en ruta.`, llegadasRegistradas: 0 };
+    }
     if (unidad.idRuta === null) {
       return { estado: 'unidad_sin_ruta', detalle: `La unidad ${unidad.numeroEconomico} no tiene ruta asignada.`, llegadasRegistradas: 0 };
     }
     const datosRuta = await this.rutaConParadas(unidad.idRuta);
     if (!datosRuta) return { estado: 'ruta_no_encontrada', detalle: `Ruta ${unidad.idRuta} no existe.`, llegadasRegistradas: 0 };
+    if (!datosRuta.ruta.activa) {
+      return { estado: 'ruta_inactiva', detalle: `La ruta ${unidad.idRuta} está inactiva.`, llegadasRegistradas: 0 };
+    }
 
-    const lecturas = await this.repo.obtenerLecturasRecientes(idUnidad, this.opciones.lecturasParaSuavizado);
+    const lecturas = await this.repo.obtenerLecturasRecientes(
+      idUnidad,
+      unidad.idRuta,
+      this.opciones.lecturasParaSuavizado,
+      this.opciones.config.velocidad.precisionMaximaM,
+    );
     const ultima = lecturas.length > 0 ? lecturas[lecturas.length - 1] : undefined;
 
-    // 1) Llegadas: se registran siempre (no dependen del intervalo de cálculo) y solo con coordenada válida y vigente.
-    let llegadas = 0;
-    if (ultima && ultima.origen === 'real' && validarCoordenadas(ultima.latitud, ultima.longitud).valido &&
-        ahoraMs - ultima.timestampMs <= this.opciones.config.velocidad.edadMaximaMs) {
-      for (const p of datosRuta.paradas) {
-        if (distanciaHaversineM(ultima, p) <= this.opciones.config.radioLlegadaM) {
-          llegadas += await this.repo.registrarLlegada(idUnidad, p.idParada, ahora);
-        }
-      }
-    }
-
-    // 2) Limitación de frecuencia por unidad.
+    // 1) Limitación de frecuencia por unidad.
     const previo = this.ultimoCalculo.get(idUnidad);
     if (previo !== undefined && ahoraMs - previo < this.opciones.intervaloMinimoS * 1000) {
-      return { estado: 'omitido_por_intervalo', detalle: 'Cálculo omitido: intervalo mínimo no cumplido.', llegadasRegistradas: llegadas };
+      return { estado: 'omitido_por_intervalo', detalle: 'Cálculo omitido: intervalo mínimo no cumplido.', llegadasRegistradas: 0 };
     }
 
-    // 3) ETA.
-    const eta = await calcularEta({
+    // 2) ETA.
+    const etas = await calcularEtasParadas({
       lecturas,
       trazado: datosRuta.ruta.trazado,
       paradas: datosRuta.paradas,
@@ -108,33 +109,56 @@ export class ServicioEta {
       ahoraMs,
       config: this.opciones.config,
     });
-    for (const a of eta.advertencias) this.log(`[unidad ${idUnidad}] ${a}`);
-
-    if (eta.estado !== 'ok' || eta.paradaObjetivo === undefined || eta.etaMin === undefined || eta.distanciaRestanteM === undefined) {
-      return { estado: 'sin_eta', detalle: eta.mensaje, eta, llegadasRegistradas: llegadas };
-    }
-    // Si ya está dentro del radio de llegada de la parada objetivo no se registra una estimación nueva.
-    if (ultima && distanciaHaversineM(ultima, eta.paradaObjetivo) <= this.opciones.config.radioLlegadaM) {
-      return { estado: 'ya_en_parada', detalle: `La unidad ya está en "${eta.paradaObjetivo.nombre}".`, eta, llegadasRegistradas: llegadas };
+    for (const resultado of etas) {
+      for (const advertencia of resultado.advertencias) {
+        this.log(`[unidad ${idUnidad}] ${advertencia}`);
+      }
     }
 
-    await this.repo.guardarEstimacion({
-      idUnidad,
-      idParadaObjetivo: eta.paradaObjetivo.idParada,
-      distanciaRestanteM: eta.distanciaRestanteM,
-      velocidadSuavizadaKmh: eta.velocidadSuavizadaKmh ?? null,
-      condicionTrafico: eta.condicionTrafico ?? 'desconocido',
-      fuenteCalculo: eta.fuenteCalculo ?? 'respaldo_ruta',
-      etaEstimadoMin: eta.etaMin,
-      latenciaRespuestaMs: eta.latenciaCalculoMs ?? 0,
-      esSimulado: eta.esSimulado === true,
-    });
+    let guardadas = 0;
+    for (const eta of etas) {
+      if (eta.estado !== 'ok' ||
+          eta.paradaObjetivo === undefined ||
+          eta.etaMin === undefined ||
+          eta.distanciaRestanteM === undefined) {
+        continue;
+      }
+      if (ultima && distanciaHaversineM(ultima, eta.paradaObjetivo) <= this.opciones.config.radioLlegadaM) {
+        continue;
+      }
+
+      await this.repo.guardarEstimacion({
+        idUnidad,
+        idParadaObjetivo: eta.paradaObjetivo.idParada,
+        distanciaRestanteM: eta.distanciaRestanteM,
+        velocidadSuavizadaKmh: eta.velocidadSuavizadaKmh ?? null,
+        condicionTrafico: eta.condicionTrafico === 'desconocido' ? null : eta.condicionTrafico ?? null,
+        fuenteCalculo: eta.fuenteCalculo ?? 'respaldo_ruta',
+        etaEstimadoMin: eta.etaMin,
+        latenciaRespuestaMs: eta.latenciaCalculoMs ?? 0,
+        esSimulado: eta.esSimulado === true,
+      });
+      guardadas += 1;
+    }
+
     this.ultimoCalculo.set(idUnidad, ahoraMs);
+    const eta = etas.find((resultado) => resultado.estado === 'ok') ?? etas[0];
+    if (guardadas === 0) {
+      const estado = eta?.estado === 'ok' ? 'ya_en_parada' : 'sin_eta';
+      return {
+        estado,
+        detalle: eta?.estado === 'ok'
+          ? 'No hay ETA que guardar para las paradas pendientes.'
+          : eta?.mensaje ?? 'No hay información suficiente para calcular ETA.',
+        eta,
+        llegadasRegistradas: 0,
+      };
+    }
     return {
       estado: 'estimacion_guardada',
-      detalle: `ETA ${eta.etaMin.toFixed(2)} min hacia "${eta.paradaObjetivo.nombre}" (${eta.fuenteCalculo}).`,
+      detalle: `${guardadas} ETA(s) guardadas para las paradas pendientes.`,
       eta,
-      llegadasRegistradas: llegadas,
+      llegadasRegistradas: 0,
     };
   }
 }

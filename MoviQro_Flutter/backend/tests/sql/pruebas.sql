@@ -1,6 +1,14 @@
 \set ON_ERROR_STOP on
 \echo '== Pruebas SQL de MoviQro =='
-set search_path = public, extensions;
+-- Solo base desechable/staging. Configurar desde la sesión antes de incluir:
+-- SET moviqro.test_environment = 'staging';
+DO $guard$
+BEGIN
+  IF current_setting('moviqro.test_environment', true) IS DISTINCT FROM 'staging' THEN
+    RAISE EXCEPTION 'Pruebas canceladas: usar únicamente staging/desechable.';
+  END IF;
+END $$;
+set search_path = public, auth;
 
 -- 1. Semillas, SRID e índices GiST
 do $$
@@ -43,20 +51,20 @@ begin
 
   insert into public.coordenadas_log (
     id_unidad, id_conductor, id_ruta, latitud, longitud, velocidad_kmh,
-    precision_gps_m, fecha_hora, origen_dato, gps_rol, gps_usuario
+    precision_gps_m, fecha_hora, origen_dato
   ) values (
     v_u, v_c, (select id_ruta from public.unidades where id_unidad = v_u),
-    20.3851, -99.9820, 25, 6, now() - interval '1 second', 'real', 'principal', v_uid
+    20.3851, -99.9820, 25, 6, now() - interval '1 second', 'real'
   );
   select ultima_latitud into v_ult from public.unidades where id_unidad = v_u;
   if v_ult <> 20.3851 then raise exception 'FALLO: posición GPS principal no actualizó la unidad'; end if;
   -- un registro MÁS ANTIGUO no debe pisar la última posición
   insert into public.coordenadas_log (
     id_unidad, id_conductor, id_ruta, latitud, longitud, fecha_hora,
-    origen_dato, gps_rol, gps_usuario
+    origen_dato
   ) values (
     v_u, v_c, (select id_ruta from public.unidades where id_unidad = v_u),
-    20.3889, -99.9961, now() - interval '5 minutes', 'real', 'principal', v_uid
+    20.3889, -99.9961, now() - interval '5 minutes', 'real'
   );
   select ultima_latitud into v_ult from public.unidades where id_unidad = v_u;
   if v_ult <> 20.3851 then raise exception 'FALLO: un registro antiguo sobrescribió la posición'; end if;
@@ -83,16 +91,16 @@ declare
 begin
   select id_unidad into v_u from public.unidades where numero_economico = 'DEMO-R38-01';
   select id_conductor into v_c from public.conductores where auth_user_id = v_uid;
-  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato, gps_rol, gps_usuario)
-        values (v_u, v_c, 91, -99.9, now(), 'real', 'principal', v_uid);
+  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato)
+        values (v_u, v_c, 91, -99.9, now(), 'real');
         raise exception 'FALLO: aceptó latitud 91';
   exception when check_violation then null; end;
-  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato, gps_rol, gps_usuario)
-        values (v_u, v_c, 0, 0, now(), 'real', 'principal', v_uid);
+  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato)
+        values (v_u, v_c, 0, 0, now(), 'real');
         raise exception 'FALLO: aceptó (0,0)';
   exception when check_violation then null; end;
-  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato, gps_rol, gps_usuario)
-        values (v_u, v_c, 20.38, -99.98, now() + interval '1 hour', 'real', 'principal', v_uid);
+  begin insert into public.coordenadas_log (id_unidad, id_conductor, latitud, longitud, fecha_hora, origen_dato)
+        values (v_u, v_c, 20.38, -99.98, now() + interval '1 hour', 'real');
         raise exception 'FALLO: aceptó fecha futura';
   exception when sqlstate '22023' then null; end;
   raise notice 'OK 4: restricciones de integridad';
@@ -120,9 +128,6 @@ begin
   exception when insufficient_privilege then null; end;
   begin update public.unidades set estado_operativo = 'inactiva';
         raise exception 'FALLO: anon pudo actualizar unidades';
-  exception when insufficient_privilege then null; end;
-  begin perform public.fn_registrar_llegada(v_u, 1, now());
-        raise exception 'FALLO: anon pudo ejecutar fn_registrar_llegada';
   exception when insufficient_privilege then null; end;
   reset role;
 
@@ -166,32 +171,33 @@ begin
   raise notice 'OK 5: RLS (lectura pública; transmisión solo por RPC y conductor principal)';
 end $$;
 
--- 6. Llegada, error absoluto generado y MAE (excluye simulados y pendientes)
+-- 6. MAE sobre fixtures sintéticos de staging; no registra una llegada real.
 do $$
 declare v_u int; v_p int; n int; res record; v_ea numeric;
 begin
   select id_unidad into v_u from public.unidades where numero_economico = 'DEMO-R38-01';
   select p.id_parada into v_p from public.paradas p join public.rutas r using (id_ruta) where r.numero_ruta='38' and p.orden_secuencia = 3;
 
-  insert into public.estimaciones_eta (id_unidad, id_parada_objetivo, distancia_restante_m, fuente_calculo, eta_estimado_min, fecha_calculo, es_simulado)
-  values (v_u, v_p, 500, 'respaldo_ruta', 2.00, now() - interval '3 minutes', false),   -- real, error esperado 1.00
-         (v_u, v_p, 500, 'respaldo_ruta', 9.00, now() - interval '3 minutes', true);    -- simulada (excluida del MAE)
-  select public.fn_registrar_llegada(v_u, v_p, now()) into n;
-  if n <> 2 then raise exception 'FALLO: se esperaban 2 estimaciones actualizadas, %', n; end if;
+  insert into public.estimaciones_eta (
+    id_unidad, id_parada_objetivo, distancia_restante_m, fuente_calculo,
+    eta_estimado_min, tiempo_real_min, fecha_calculo, es_simulado
+  )
+  values (v_u, v_p, 500, 'PostGIS_Base', 2.00, 3.00, now() - interval '3 minutes', false),
+         (v_u, v_p, 500, 'PostGIS_Base', 9.00, 3.00, now() - interval '3 minutes', true);
 
   select error_absoluto_min into v_ea from public.estimaciones_eta where eta_estimado_min = 2.00 and id_unidad = v_u;
   if v_ea is null or abs(v_ea - 1.00) > 0.02 then raise exception 'FALLO: error absoluto esperado ~1.00, obtenido %', v_ea; end if;
 
   -- una estimación sin tiempo real no debe contar
   insert into public.estimaciones_eta (id_unidad, id_parada_objetivo, distancia_restante_m, fuente_calculo, eta_estimado_min)
-  values (v_u, v_p, 100, 'osrm', 1.0);
+  values (v_u, v_p, 100, 'OSRM', 1.0);
 
   select * into res from public.fn_mae(null, null, false);
   if res.n <> 1 then raise exception 'FALLO: MAE debe usar 1 observación válida real, usó %', res.n; end if;
   if abs(res.mae_min - 1.00) > 0.02 then raise exception 'FALLO: MAE esperado ~1.00, obtenido %', res.mae_min; end if;
   select * into res from public.fn_mae(null, null, true);
   if res.n <> 2 then raise exception 'FALLO: con simulados debe haber 2 observaciones, hay %', res.n; end if;
-  raise notice 'OK 6: fn_registrar_llegada, error absoluto generado y fn_mae';
+  raise notice 'OK 6: error absoluto generado y fn_mae sobre fixtures de staging';
 end $$;
 
 -- 7. Rutas cercanas

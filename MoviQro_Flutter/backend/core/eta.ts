@@ -1,5 +1,12 @@
-import { distanciaHaversineM, validarCoordenadas } from './geo';
-import { seleccionarSiguienteParada } from './siguienteParada';
+import {
+  distanciaHaversineM,
+  proyectarEnRuta,
+  validarCoordenadas,
+} from './geo';
+import {
+  seleccionarParadaObjetivo,
+  seleccionarSiguienteParada,
+} from './siguienteParada';
 import {
   CONFIG_VELOCIDAD_POR_DEFECTO,
   clasificarCondicionTrafico,
@@ -47,6 +54,7 @@ export interface EntradaEta {
   paradas: Parada[];
   proveedor: ProveedorRuteo | null;
   ahoraMs: number;
+  idParadaObjetivo?: number;
   config?: ConfigEta;
 }
 
@@ -69,6 +77,35 @@ export interface ResultadoEta {
 }
 
 const segundosAMin = (s: number) => s / 60;
+
+function proveedorCompatibleConTrazado(
+  trazadoAsignado: Coordenada[],
+  trazadoProveedor: Coordenada[] | undefined,
+  origen: Coordenada,
+  destino: Coordenada,
+): boolean {
+  if (!trazadoProveedor ||
+      trazadoProveedor.length < 2 ||
+      trazadoAsignado.length < 2) {
+    return false;
+  }
+  if (distanciaHaversineM(trazadoProveedor[0], origen) > 50 ||
+      distanciaHaversineM(trazadoProveedor[trazadoProveedor.length - 1], destino) > 50) {
+    return false;
+  }
+
+  let progresoAnterior = -Infinity;
+  for (const punto of trazadoProveedor) {
+    if (!validarCoordenadas(punto.latitud, punto.longitud).valido) return false;
+    const proyeccion = proyectarEnRuta(trazadoAsignado, punto);
+    if (proyeccion.distanciaALineaM > 40 ||
+        proyeccion.distanciaAlolargoM < progresoAnterior - 25) {
+      return false;
+    }
+    progresoAnterior = proyeccion.distanciaAlolargoM;
+  }
+  return true;
+}
 
 /**
  * Motor de estimación ETA (Objetivo específico 4, Etapa 4).
@@ -101,7 +138,9 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     const seg = Math.round((entrada.ahoraMs - ultima.timestampMs) / 1000);
     return {
       estado: 'registro_antiguo',
-      mensaje: `La última posición tiene ${seg} s de antigüedad; no se calcula ETA con datos viejos.`,
+      mensaje: seg < 0
+        ? 'La última posición está fuera de tolerancia temporal futura.'
+        : `La última posición tiene ${seg} s de antigüedad; no se calcula ETA con datos viejos.`,
       advertencias,
     };
   }
@@ -109,34 +148,65 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     return { estado: 'sin_ruta', mensaje: 'La ruta asignada no tiene trazado disponible.', advertencias };
   }
 
-  const siguiente = seleccionarSiguienteParada(entrada.trazado, entrada.paradas, ultima);
+  const siguiente = entrada.idParadaObjetivo === undefined
+    ? seleccionarSiguienteParada(entrada.trazado, entrada.paradas, ultima)
+    : seleccionarParadaObjetivo(
+        entrada.trazado,
+        entrada.paradas,
+        ultima,
+        entrada.idParadaObjetivo,
+      );
   if (!siguiente) {
     return {
       estado: 'sin_parada_pendiente',
-      mensaje: 'No hay paradas pendientes (la unidad ya rebasó la última parada o no hay paradas).',
+      mensaje: entrada.idParadaObjetivo === undefined
+        ? 'No hay paradas pendientes (la unidad ya rebasó la última parada o no hay paradas).'
+        : 'La parada seleccionada ya fue rebasada o no pertenece a esta ruta.',
       advertencias,
     };
   }
 
-  const lecturasValidas = entrada.lecturas.filter((l) => l.origen === 'real' && validarCoordenadas(l.latitud, l.longitud).valido);
+  const lecturasValidas = entrada.lecturas.filter((l) =>
+    l.origen === 'real' &&
+    validarCoordenadas(l.latitud, l.longitud).valido &&
+    !esRegistroAntiguo(l, entrada.ahoraMs, config.velocidad) &&
+    l.precisionM !== null &&
+    Number.isFinite(l.precisionM) &&
+    l.precisionM > 0 &&
+    l.precisionM <= config.velocidad.precisionMaximaM);
   const velocidadSuavizada = suavizarVelocidadKmh(lecturasValidas, config.velocidad);
   const detenida = estaDetenida(velocidadSuavizada, config.velocidad);
   const velConfiable = velocidadEsConfiable(ultima, config.velocidad) && velocidadSuavizada !== null;
 
-  let distanciaM = siguiente.distanciaPorRutaM;
+  const distanciaM = siguiente.distanciaPorRutaM;
   let duracionVialMin: number | null = null;
   let fuente: FuenteCalculo = 'respaldo_ruta';
 
   if (entrada.proveedor) {
     try {
       const r = await entrada.proveedor.obtenerRuta(ultima, siguiente.parada);
-      distanciaM = r.distanciaM;
-      duracionVialMin = segundosAMin(r.duracionS);
-      fuente = r.fuente;
+      if (!Number.isFinite(r.duracionS) || r.duracionS < 0 ||
+          !Number.isFinite(r.distanciaM) || r.distanciaM < 0) {
+        throw new Error('El proveedor devolvió distancia o duración inválida.');
+      }
+      if (proveedorCompatibleConTrazado(
+        entrada.trazado,
+        r.trazado,
+        ultima,
+        siguiente.parada,
+      )) {
+        duracionVialMin = segundosAMin(r.duracionS);
+        fuente = r.fuente;
+      } else {
+        advertencias.push(
+          'El proveedor no devolvió una ruta compatible con el recorrido establecido; se usa el respaldo por trazado.',
+        );
+      }
     } catch (e) {
       const motivo = e instanceof Error ? e.message : String(e);
       advertencias.push(`Proveedor de ruteo no disponible (${motivo}); se usó el respaldo por trazado.`);
     }
+
   } else {
     advertencias.push('No hay proveedor de ruteo configurado; se usó el respaldo por trazado.');
   }
@@ -179,6 +249,37 @@ export async function calcularEta(entrada: EntradaEta): Promise<ResultadoEta> {
     advertencias,
     latenciaCalculoMs: Date.now() - t0,
   };
+}
+
+/** Calcula una ETA independiente para cada parada que aún no se ha rebasado. */
+export async function calcularEtasParadas(
+  entrada: Omit<EntradaEta, 'idParadaObjetivo'>,
+): Promise<ResultadoEta[]> {
+  if (entrada.lecturas.length === 0 || entrada.trazado.length < 2) {
+    return [await calcularEta(entrada)];
+  }
+  const ultima = entrada.lecturas[entrada.lecturas.length - 1];
+  if (!validarCoordenadas(ultima.latitud, ultima.longitud).valido) {
+    return [await calcularEta(entrada)];
+  }
+
+  const progresoUnidad = proyectarEnRuta(entrada.trazado, ultima).distanciaAlolargoM;
+  const pendientes = entrada.paradas
+    .map((parada) => ({
+      parada,
+      progreso: proyectarEnRuta(entrada.trazado, parada).distanciaAlolargoM,
+    }))
+    .filter((dato) => dato.progreso >= progresoUnidad - 25)
+    .sort((a, b) => a.parada.ordenSecuencia - b.parada.ordenSecuencia);
+
+  const resultados: ResultadoEta[] = [];
+  for (const { parada } of pendientes) {
+    resultados.push(await calcularEta({
+      ...entrada,
+      idParadaObjetivo: parada.idParada,
+    }));
+  }
+  return resultados;
 }
 
 /** ¿La unidad está dentro del radio de llegada de la parada? (distancia en línea recta, solo para detectar llegada) */

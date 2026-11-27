@@ -39,9 +39,15 @@ export function proveedorFijo(r: Partial<RespuestaRuteo> = {}): ProveedorRuteo &
   return {
     nombre: 'fijo',
     llamadas: 0,
-    async obtenerRuta() {
+    async obtenerRuta(origen, destino) {
       this.llamadas++;
-      return { distanciaM: 1000, duracionS: 120, fuente: 'osrm', ...r };
+      return {
+        distanciaM: 1000,
+        duracionS: 120,
+        fuente: 'osrm',
+        trazado: [origen, destino],
+        ...r,
+      };
     },
   };
 }

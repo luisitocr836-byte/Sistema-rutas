@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../config/tema.dart';
 import '../core/core.dart';
 import '../estado/datos_modelo.dart';
+import '../estado/gps_colaborativo_modelo.dart';
 import '../widgets/comunes.dart';
 import '../widgets/mapa_ruta.dart';
 
@@ -58,9 +59,12 @@ class _PantallaMapaState extends State<PantallaMapa> {
   @override
   Widget build(BuildContext context) {
     final datos = context.watch<DatosModelo>();
+    final colaboracion = context.watch<GpsColaborativoModelo>();
     final visibles = _seleccion == null
         ? datos.rutas
         : datos.rutas.where((r) => r.ruta.numeroRuta == _seleccion).toList();
+    final gpsColaborativo = context.read<GpsColaborativoModelo>();
+    final messenger = ScaffoldMessenger.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Mapa')),
@@ -73,6 +77,36 @@ class _PantallaMapaState extends State<PantallaMapa> {
                     child: EstadoError(
                         mensaje: datos.error!, alReintentar: datos.recargar))
                 : Column(children: [
+                    Card(
+                      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                      child: SwitchListTile(
+                        secondary: const Icon(Icons.location_searching),
+                        title: const Text('GPS colaborativo'),
+                        subtitle: Text(
+                          colaboracion.error ??
+                              (colaboracion.activo
+                                  ? 'Compartiendo ubicación solo cerca de una unidad.'
+                                  : 'Voluntario, anónimo y activo solo con la app visible.'),
+                        ),
+                        value: colaboracion.activo,
+                        onChanged: colaboracion.ocupado
+                            ? null
+                            : (activo) async {
+                                try {
+                                  if (activo) {
+                                    await gpsColaborativo.activar();
+                                  } else {
+                                    await gpsColaborativo.desactivar();
+                                  }
+                                } catch (error) {
+                                  messenger.hideCurrentSnackBar();
+                                  messenger.showSnackBar(
+                                    SnackBar(content: Text(error.toString())),
+                                  );
+                                }
+                              },
+                      ),
+                    ),
                     SizedBox(
                       height: 52,
                       child: ListView(

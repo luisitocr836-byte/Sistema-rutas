@@ -10,6 +10,7 @@ import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 import { cargarConfigWorker, crearProveedor } from './config';
 import { RepositorioSupabase } from './repositorio';
+import { ServicioGpsColaborativo } from './servicioGpsColaborativo';
 import { ServicioEta } from './servicioEta';
 
 const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
@@ -17,10 +18,18 @@ const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 async function main() {
   const cfg = cargarConfigWorker(process.env);
   const db = createClient(cfg.supabaseUrl, cfg.supabaseServiceRoleKey, { auth: { persistSession: false } });
-  const servicio = new ServicioEta(new RepositorioSupabase(db), {
-    proveedor: crearProveedor(cfg),
+  const repositorio = new RepositorioSupabase(db);
+  const proveedor = crearProveedor(cfg);
+  const servicio = new ServicioEta(repositorio, {
+    proveedor,
     config: cfg.eta,
     intervaloMinimoS: cfg.intervaloMinimoS,
+    lecturasParaSuavizado: cfg.lecturasParaSuavizado,
+    log,
+  });
+  const servicioGpsColaborativo = new ServicioGpsColaborativo(repositorio, {
+    proveedor,
+    configEta: cfg.eta,
     lecturasParaSuavizado: cfg.lecturasParaSuavizado,
     log,
   });
@@ -31,7 +40,7 @@ async function main() {
   const canal = db
     .channel('worker-eta')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coordenadas_log' }, async (payload) => {
-      if ((payload.new as { gps_rol?: string }).gps_rol !== 'principal' || (payload.new as { origen_dato?: string }).origen_dato !== 'real') return;
+      if ((payload.new as { origen_dato?: string }).origen_dato !== 'real') return;
       const idUnidad = Number((payload.new as { id_unidad?: unknown }).id_unidad);
       if (!Number.isInteger(idUnidad) || enCurso.has(idUnidad)) return;
       enCurso.add(idUnidad);
@@ -40,7 +49,12 @@ async function main() {
         if (r.estado !== 'omitido_por_intervalo') log(`[unidad ${idUnidad}] ${r.estado}: ${r.detalle}`);
         if (r.llegadasRegistradas > 0) log(`[unidad ${idUnidad}] llegada registrada en ${r.llegadasRegistradas} estimación(es).`);
       } catch (e) {
-        log(`[unidad ${idUnidad}] ERROR: ${e instanceof Error ? e.message : String(e)}`);
+        log(`[unidad ${idUnidad}] ERROR ETA: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      try {
+        await servicioGpsColaborativo.procesarUnidad(idUnidad);
+      } catch (e) {
+        log(`[unidad ${idUnidad}] ERROR módulo GPS colaborativo: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         enCurso.delete(idUnidad);
       }
@@ -49,8 +63,19 @@ async function main() {
       log(`Canal Realtime: ${estado}${err ? ` (${err.message})` : ''}`);
     });
 
+  const temporizadorRetencion = setInterval(() => {
+    void Promise.resolve(db.rpc('gps_colaboracion_purgar'))
+      .then(({ error }) => {
+        if (error) log(`ERROR retención GPS colaborativa: ${error.message}`);
+      })
+      .catch((error: unknown) => {
+        log(`ERROR retención GPS colaborativa: ${error instanceof Error ? error.message : String(error)}`);
+      });
+  }, 60 * 60 * 1000);
+
   const salir = async () => {
     log('Cerrando worker…');
+    clearInterval(temporizadorRetencion);
     await db.removeChannel(canal);
     process.exit(0);
   };

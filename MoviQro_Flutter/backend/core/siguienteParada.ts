@@ -56,3 +56,34 @@ export function seleccionarSiguienteParada(
     desvioDeRutaM: proyUnidad.distanciaALineaM,
   };
 }
+
+/** Selecciona una parada específica solo si sigue por delante de la unidad. */
+export function seleccionarParadaObjetivo(
+  trazado: Coordenada[],
+  paradas: Parada[],
+  posicionUnidad: Coordenada,
+  idParadaObjetivo: number,
+  opciones: OpcionesSiguienteParada = OPCIONES_SIGUIENTE_PARADA,
+): SiguienteParada | null {
+  if (trazado.length < 2) return null;
+  const parada = paradas.find((p) => p.idParada === idParadaObjetivo);
+  if (!parada) return null;
+
+  const proyUnidad = proyectarEnRuta(trazado, posicionUnidad);
+  const proyParada = proyectarEnRuta(trazado, parada);
+  if (proyParada.distanciaAlolargoM <
+      proyUnidad.distanciaAlolargoM - opciones.toleranciaM) {
+    return null;
+  }
+
+  return {
+    parada,
+    distanciaPorRutaM: Math.max(
+      0,
+      proyParada.distanciaAlolargoM - proyUnidad.distanciaAlolargoM,
+    ),
+    posicionParadaM: proyParada.distanciaAlolargoM,
+    posicionUnidadM: proyUnidad.distanciaAlolargoM,
+    desvioDeRutaM: proyUnidad.distanciaALineaM,
+  };
+}

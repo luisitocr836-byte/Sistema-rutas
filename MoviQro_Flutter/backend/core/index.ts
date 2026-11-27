@@ -7,3 +7,5 @@ export * from './proveedores';
 export * from './eta';
 export * from './geojson';
 export * from './telemetria';
+export * from './configGpsColaborativo';
+export * from './gpsColaborativo';

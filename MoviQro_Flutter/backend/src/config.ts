@@ -1,4 +1,5 @@
-import { CONFIG_ETA_POR_DEFECTO, ProveedorGoogleDistanceMatrix, ProveedorOsrm, type ConfigEta, type ProveedorRuteo } from '../core';
+import { CONFIG_ETA_POR_DEFECTO, ProveedorGoogleDirections, ProveedorOsrm, type ConfigEta, type ProveedorRuteo } from '../core';
+import { ProveedorConCacheYPresupuesto } from './proveedorConPresupuesto';
 
 export interface ConfigWorker {
   supabaseUrl: string;
@@ -7,6 +8,7 @@ export interface ConfigWorker {
   osrmBaseUrl: string;
   googleApiKey: string | null;
   timeoutProveedorMs: number;
+  presupuestoGooglePorMinuto: number;
   /** Intervalo mínimo (s) entre cálculos ETA de una misma unidad. */
   intervaloMinimoS: number;
   /** Cuántas lecturas recientes se usan para suavizar la velocidad. */
@@ -51,6 +53,7 @@ export function cargarConfigWorker(env: Env): ConfigWorker {
     osrmBaseUrl: env.OSRM_BASE_URL?.trim() || 'https://router.project-osrm.org',
     googleApiKey,
     timeoutProveedorMs: numero(env, 'ETA_TIMEOUT_PROVEEDOR_MS', 4000, 500, 30000),
+    presupuestoGooglePorMinuto: numero(env, 'GOOGLE_MAPS_PRESUPUESTO_POR_MINUTO', 30, 1, 600),
     intervaloMinimoS: numero(env, 'ETA_INTERVALO_MINIMO_S', 5, 1, 300),
     lecturasParaSuavizado: numero(env, 'ETA_LECTURAS_SUAVIZADO', 8, 1, 50),
     eta: {
@@ -71,7 +74,10 @@ export function crearProveedor(cfg: ConfigWorker): ProveedorRuteo | null {
     case 'osrm':
       return new ProveedorOsrm(cfg.osrmBaseUrl, { timeoutMs: cfg.timeoutProveedorMs });
     case 'google':
-      return new ProveedorGoogleDistanceMatrix(cfg.googleApiKey as string, { timeoutMs: cfg.timeoutProveedorMs });
+      return new ProveedorConCacheYPresupuesto(
+        new ProveedorGoogleDirections(cfg.googleApiKey as string, { timeoutMs: cfg.timeoutProveedorMs }),
+        { cacheMs: 60_000, maxLlamadasPorMinuto: cfg.presupuestoGooglePorMinuto },
+      );
     default:
       return null;
   }

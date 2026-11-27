@@ -15,10 +15,22 @@ function fetchQueResponde(cuerpo: unknown, ok = true, status = 200): FetchLike &
 
 describe('ProveedorOsrm', () => {
   it('envía lon,lat (orden PostGIS) y parsea distancia y duración', async () => {
-    const f = fetchQueResponde({ code: 'Ok', routes: [{ distance: 1530.4, duration: 187.2 }] });
+    const f = fetchQueResponde({
+      code: 'Ok',
+      routes: [{
+        distance: 1530.4,
+        duration: 187.2,
+        geometry: { coordinates: [[origen.longitud, origen.latitud], [destino.longitud, destino.latitud]] },
+      }],
+    });
     const r = await new ProveedorOsrm('http://osrm.local/', { fetchImpl: f }).obtenerRuta(origen, destino);
-    expect(r).toEqual({ distanciaM: 1530.4, duracionS: 187.2, fuente: 'osrm' });
-    expect(f.urls[0]).toBe('http://osrm.local/route/v1/driving/-99.9961,20.3889;-99.982,20.3851?overview=false&alternatives=false&steps=false');
+    expect(r).toEqual({
+      distanciaM: 1530.4,
+      duracionS: 187.2,
+      fuente: 'osrm',
+      trazado: [origen, destino],
+    });
+    expect(f.urls[0]).toBe('http://osrm.local/route/v1/driving/-99.9961,20.3889;-99.982,20.3851?overview=full&geometries=geojson&alternatives=false&steps=false');
   });
   it('error HTTP → lanza', async () => {
     const f = fetchQueResponde({}, false, 503);

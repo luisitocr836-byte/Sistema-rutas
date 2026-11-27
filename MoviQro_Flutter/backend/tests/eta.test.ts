@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calcularEtasParadas,
   calcularEta,
   clasificarCondicionTrafico,
   estaDetenida,
@@ -42,13 +43,53 @@ describe('calcularEta · datos faltantes y registros inválidos', () => {
 describe('calcularEta · con proveedor vial', () => {
   it('combina duración vial (2 min) y velocidad del vehículo (20 km/h, 1 km → 3 min) con peso 0.6 → 2.4 min', async () => {
     const prov = proveedorFijo({ distanciaM: 1000, duracionS: 120 });
+    const distanciaRuta = posParada(3) - (posParada(2) + 100);
     const r = await calcularEta({ ...base, lecturas: [lectura(posParada(2) + 100)], proveedor: prov });
     expect(r.estado).toBe('ok');
     expect(r.fuenteCalculo).toBe('osrm');
-    expect(r.distanciaRestanteM).toBe(1000); // usa la distancia VIAL del proveedor, no la euclidiana
-    expect(r.etaMin).toBeCloseTo(0.6 * 2 + 0.4 * 3, 6);
+    expect(r.distanciaRestanteM).toBeCloseTo(distanciaRuta, 0);
+    expect(r.etaMin).toBeCloseTo(0.6 * 2 + 0.4 * (distanciaRuta / 1000 / 20 * 60), 6);
     expect(r.advertencias).toHaveLength(0);
     expect(prov.llamadas).toBe(1);
+  });
+
+  it('rechaza geometría de proveedor fuera del trazado y usa el respaldo real', async () => {
+    const proveedor = proveedorFijo({
+      trazado: [
+        { latitud: 30, longitud: -100 },
+        { latitud: 30.01, longitud: -100 },
+      ],
+    });
+    const resultado = await calcularEta({
+      ...base,
+      lecturas: [lectura(posParada(2) + 100)],
+      proveedor,
+    });
+    expect(resultado.estado).toBe('ok');
+    expect(resultado.fuenteCalculo).toBe('respaldo_ruta');
+    expect(resultado.advertencias.join(' ')).toMatch(/compatible/);
+  });
+
+  describe('ETAs a paradas específicas y posteriores', () => {
+    it('calcula ETAs de las paradas pendientes y excluye las que ya pasó', async () => {
+      const lecturaActual = lectura(posParada(3) + 100);
+      const resultados = await calcularEtasParadas({
+        ...base,
+        lecturas: [lecturaActual],
+        proveedor: proveedorFijo(),
+      });
+      expect(resultados.length).toBeGreaterThan(0);
+      expect(resultados.every((resultado) =>
+        resultado.paradaObjetivo!.ordenSecuencia >= 4)).toBe(true);
+
+      const yaPaso = await calcularEta({
+        ...base,
+        lecturas: [lectura(posParada(3) + 100)],
+        proveedor: proveedorFijo(),
+        idParadaObjetivo: PARADAS.find((parada) => parada.ordenSecuencia === 2)!.idParada,
+      });
+      expect(yaPaso.estado).toBe('sin_parada_pendiente');
+    });
   });
   it('unidad detenida: usa solo la duración vial y avisa', async () => {
     const r = await calcularEta({

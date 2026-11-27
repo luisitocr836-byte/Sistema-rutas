@@ -20,6 +20,9 @@ class DatosModelo extends ChangeNotifier {
 
   /// Última estimación recibida por id de unidad.
   final Map<int, Estimacion> estimaciones = {};
+
+  /// Última estimación por unidad y parada, para que el pasajero elija destino.
+  final Map<int, Map<int, Estimacion>> estimacionesPorUnidad = {};
   List<Incidencia> incidencias = const [];
   EstadoRealtime estadoRealtime = EstadoRealtime.conectando;
 
@@ -40,6 +43,16 @@ class DatosModelo extends ChangeNotifier {
             DateTime.now().difference(t).inSeconds > 30 ||
             unidades[id]?.tienePosicion != true;
       });
+      estimacionesPorUnidad.removeWhere((id, porParada) {
+        porParada.removeWhere((_, e) {
+          final t = DateTime.tryParse(e.fechaCalculo);
+          return e.esSimulado ||
+              t == null ||
+              DateTime.now().difference(t).inSeconds > 30 ||
+              unidades[id]?.tienePosicion != true;
+        });
+        return porParada.isEmpty;
+      });
       _avisar();
     });
     _cancelarUnidades = _p.suscribirUnidades(
@@ -54,6 +67,8 @@ class DatosModelo extends ChangeNotifier {
     );
     _cancelarEstimaciones = _p.suscribirEstimaciones((e) {
       estimaciones[e.idUnidad] = e;
+      estimacionesPorUnidad.putIfAbsent(
+          e.idUnidad, () => {})[e.idParadaObjetivo] = e;
       _avisar();
     });
   }
@@ -77,8 +92,10 @@ class DatosModelo extends ChangeNotifier {
       incidencias = r[2] as List<Incidencia>;
       estimaciones
         ..clear()
-        ..addEntries(
-            (r[3] as List<Estimacion>).map((e) => MapEntry(e.idUnidad, e)));
+        ..addEntries(_ultimasPorUnidad(r[3] as List<Estimacion>).entries);
+      estimacionesPorUnidad
+        ..clear()
+        ..addAll(_porUnidadYParada(r[3] as List<Estimacion>));
     } catch (e) {
       error = mensajeDeError(e);
     } finally {
@@ -94,6 +111,34 @@ class DatosModelo extends ChangeNotifier {
     return null;
   }
 
+  Estimacion? estimacionParaParada(int idUnidad, int idParada) =>
+      estimacionesPorUnidad[idUnidad]?[idParada];
+
+  Estimacion? estimacionSiguiente(int idUnidad, RutaConParadas ruta) {
+    final unidad = unidades[idUnidad];
+    final estimacionesRuta = estimacionesPorUnidad[idUnidad];
+    if (unidad == null ||
+        unidad.idRuta != ruta.ruta.idRuta ||
+        !unidad.tienePosicion ||
+        estimacionesRuta == null) {
+      return null;
+    }
+    final siguiente = seleccionarSiguienteParada(
+      ruta.ruta.trazado,
+      ruta.paradas,
+      Coordenada(unidad.ultimaLatitud!, unidad.ultimaLongitud!),
+    );
+    if (siguiente == null) return null;
+    final pendientes = ruta.paradas
+        .where((parada) =>
+            parada.ordenSecuencia >= siguiente.parada.ordenSecuencia &&
+            estimacionesRuta.containsKey(parada.idParada))
+        .toList()
+      ..sort((a, b) => a.ordenSecuencia.compareTo(b.ordenSecuencia));
+    if (pendientes.isEmpty) return null;
+    return estimacionesRuta[pendientes.first.idParada];
+  }
+
   /// Primera unidad asignada a la ruta (o null).
   Unidad? unidadDeRuta(int idRuta) {
     for (final u in unidades.values) {
@@ -104,6 +149,24 @@ class DatosModelo extends ChangeNotifier {
 
   void _avisar() {
     if (!_destruido) notifyListeners();
+  }
+
+  Map<int, Estimacion> _ultimasPorUnidad(List<Estimacion> filas) {
+    final resultado = <int, Estimacion>{};
+    for (final estimacion in filas) {
+      resultado.putIfAbsent(estimacion.idUnidad, () => estimacion);
+    }
+    return resultado;
+  }
+
+  Map<int, Map<int, Estimacion>> _porUnidadYParada(List<Estimacion> filas) {
+    final resultado = <int, Map<int, Estimacion>>{};
+    for (final estimacion in filas) {
+      resultado
+          .putIfAbsent(estimacion.idUnidad, () => {})
+          .putIfAbsent(estimacion.idParadaObjetivo, () => estimacion);
+    }
+    return resultado;
   }
 
   @override

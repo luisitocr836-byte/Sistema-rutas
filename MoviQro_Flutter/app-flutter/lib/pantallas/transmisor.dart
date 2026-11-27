@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,7 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/entorno.dart';
 import '../config/tema.dart';
 import '../core/core.dart';
-import '../estado/datos_modelo.dart';
+import '../estado/gps_colaborativo_modelo.dart';
+import '../estado/transmision_modelo.dart';
 import '../servicios/auth_conductor.dart';
 import '../servicios/transmisor_gps.dart';
 import '../utilidades/formato.dart';
@@ -22,20 +25,15 @@ class PantallaTransmisor extends StatefulWidget {
 }
 
 class _PantallaTransmisorState extends State<PantallaTransmisor> {
-  final ModoTransmision _modo = ModoTransmision.real;
-  int _intervaloS = _intervalosS.contains(Entorno.intervaloTransmisionS)
-      ? Entorno.intervaloTransmisionS
-      : 4;
-  bool _segundoPlano = false;
-  EstadisticasTransmision _est = const EstadisticasTransmision();
-  TransmisorGps? _tx;
-
   final _email = TextEditingController();
   final _clave = TextEditingController();
   bool _entrando = false;
   String? _errorAuth;
   final AuthConductor _auth = AuthConductor();
+  StreamSubscription<AuthState>? _suscripcionSesion;
+  int _generacionAutorizacion = 0;
   ({
+    String usuarioId,
     int idConductor,
     int idUnidad,
     String numeroEconomico,
@@ -50,22 +48,48 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
   @override
   void initState() {
     super.initState();
-    if (_db?.auth.currentSession != null) _cargarAutorizacion();
+    final db = _db;
+    if (db == null) return;
+    _suscripcionSesion = db.auth.onAuthStateChange.listen(_alCambiarSesion);
+    final usuarioId = db.auth.currentUser?.id;
+    if (usuarioId != null) {
+      unawaited(_cargarAutorizacion(usuarioId: usuarioId));
+    }
   }
 
   @override
   void dispose() {
-    _tx?.detener();
+    unawaited(_suscripcionSesion?.cancel());
     _email.dispose();
     _clave.dispose();
     super.dispose();
   }
 
-  Future<void> _cargarAutorizacion() async {
-    final db = _db;
+  void _alCambiarSesion(AuthState estado) {
+    final usuarioId = estado.session?.user.id;
+    final generacion = ++_generacionAutorizacion;
+    if (usuarioId == null) {
+      if (mounted) {
+        setState(() {
+          _autorizacion = null;
+          _errorAuth = null;
+        });
+      }
+      return;
+    }
+    unawaited(
+      _cargarAutorizacion(usuarioId: usuarioId, generacion: generacion),
+    );
+  }
 
+  Future<void> _cargarAutorizacion({
+    required String usuarioId,
+    int? generacion,
+  }) async {
+    final db = _db;
     if (db == null || !mounted) return;
 
+    final solicitud = generacion ?? ++_generacionAutorizacion;
     setState(() {
       _errorAuth = null;
       _autorizacion = null;
@@ -74,7 +98,11 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
     try {
       final data = await db.rpc('gps_autorizacion');
 
-      if (!mounted) return;
+      if (!mounted ||
+          solicitud != _generacionAutorizacion ||
+          db.auth.currentUser?.id != usuarioId) {
+        return;
+      }
 
       if (data == null || data is! Map) {
         setState(() {
@@ -86,6 +114,7 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
 
       setState(() {
         _autorizacion = (
+          usuarioId: usuarioId,
           idConductor: (data['id_conductor'] as num).toInt(),
           idUnidad: (data['id_unidad'] as num).toInt(),
           numeroEconomico: data['numero_economico'].toString(),
@@ -95,7 +124,11 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
         );
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted ||
+          solicitud != _generacionAutorizacion ||
+          db.auth.currentUser?.id != usuarioId) {
+        return;
+      }
 
       setState(() {
         _autorizacion = null;
@@ -108,17 +141,23 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
   Future<void> _iniciarSesion() async {
     final db = _db;
     if (db == null) return;
+    final colaboracion = context.read<GpsColaborativoModelo>();
     setState(() {
       _entrando = true;
       _errorAuth = null;
     });
     try {
+      await colaboracion.desactivar();
       await _auth.iniciarSesion(
         correo: _email.text,
         contrasena: _clave.text,
       );
+      if (!mounted) return;
       _clave.clear();
-      await _cargarAutorizacion();
+      final usuarioId = db.auth.currentUser?.id;
+      if (usuarioId != null) {
+        await _cargarAutorizacion(usuarioId: usuarioId);
+      }
     } on AuthException {
       if (mounted) {
         setState(() => _errorAuth = 'Correo o contraseña incorrectos.');
@@ -131,19 +170,38 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
   }
 
   Future<void> _cerrarSesion() async {
-    await _detener();
-    await _auth.cerrarSesion();
-    if (mounted) setState(() => _autorizacion = null);
+    final colaboracion = context.read<GpsColaborativoModelo>();
+    Object? error;
+    try {
+      await context.read<TransmisionModelo>().detener();
+    } catch (e) {
+      error = e;
+    }
+    try {
+      await colaboracion.desactivar();
+    } catch (e) {
+      error ??= e;
+    }
+    try {
+      await _auth.cerrarSesion();
+    } catch (e) {
+      error ??= e;
+    }
+    if (mounted) {
+      setState(() {
+        _autorizacion = null;
+        _errorAuth = error == null
+            ? null
+            : 'No se pudo completar el cierre de sesión: $error';
+      });
+    }
   }
 
-  bool get _activo =>
-      _est.estado == EstadoTransmision.activo ||
-      _est.estado == EstadoTransmision.iniciando;
-
-  Future<void> _iniciar(DatosModelo datos) async {
+  Future<void> _iniciar() async {
+    final transmision = context.read<TransmisionModelo>();
     final db = _db;
 
-    if (_activo) return;
+    if (transmision.ocupado) return;
 
     if (db == null) {
       mostrarAviso(
@@ -161,13 +219,18 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
       return;
     }
 
-    await _cargarAutorizacion();
+    final usuarioId = db.auth.currentUser?.id;
+    if (usuarioId == null) {
+      mostrarAviso(context, 'Inicia sesión como conductor.');
+      return;
+    }
 
-    if (!mounted || _activo) return;
+    await _cargarAutorizacion(usuarioId: usuarioId);
+
+    if (!mounted || transmision.ocupado) return;
 
     final autorizacion = _autorizacion;
-
-    if (autorizacion == null) {
+    if (autorizacion == null || autorizacion.usuarioId != usuarioId) {
       mostrarAviso(
         context,
         'No tienes una unidad autorizada.',
@@ -175,30 +238,31 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
       return;
     }
 
-    final tx = TransmisorGps(
-      idUnidad: autorizacion.idUnidad,
-      intervalo: Duration(seconds: _intervaloS),
-      modo: ModoTransmision.real,
-      segundoPlano: _segundoPlano,
-      enviar: enviarASupabase(db),
-      alCambiar: (s) {
-        if (mounted) {
-          setState(() => _est = s);
-        }
-      },
-    );
-
-    _tx = tx;
-
-    await tx.iniciar();
+    try {
+      await transmision.iniciar(
+        idUnidad: autorizacion.idUnidad,
+        usuarioId: usuarioId,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(
+            () => _errorAuth = 'No se pudo iniciar la transmisión: $error');
+      }
+    }
   }
 
   Future<void> _detener() async {
-    await _tx?.detener();
-    _tx = null;
+    try {
+      await context.read<TransmisionModelo>().detener();
+    } catch (error) {
+      if (mounted) {
+        setState(
+            () => _errorAuth = 'No se pudo detener la transmisión: $error');
+      }
+    }
   }
 
-  String _descripcion() {
+  String _descripcion(TransmisionModelo transmision) {
     if (_db == null) {
       return 'No existe conexión configurada con Supabase.';
     }
@@ -217,15 +281,18 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
         'Unidad: ${auth.numeroEconomico}\n'
         'Ruta: ${auth.numeroRuta ?? "Sin asignar"}\n'
         'GPS: ${auth.rolGps == "principal" ? "Principal" : "Secundario"}\n'
-        'Intervalo de transmisión: $_intervaloS segundos.';
+        'Intervalo de transmisión: ${transmision.intervalo.inSeconds} segundos.';
   }
 
   @override
   Widget build(BuildContext context) {
-    final datos = context.watch<DatosModelo>();
+    final transmision = context.watch<TransmisionModelo>();
+    final est = transmision.estadisticas;
     final db = _db;
     final sesion = db?.auth.currentSession;
-    final l = _est.ultimaLectura;
+    final autorizacion =
+        _autorizacion?.usuarioId == sesion?.user.id ? _autorizacion : null;
+    final l = est.ultimaLectura;
 
     return PantallaBase(
       titulo: 'Modo conductor',
@@ -241,21 +308,21 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
               Text('Sesión: ${sesion.user.email ?? 'cuenta de la unidad'}'),
               const SizedBox(height: 4),
               Text(
-                  _autorizacion != null
-                      ? 'Unidad autorizada: ${_autorizacion!.numeroEconomico}'
+                  autorizacion != null
+                      ? 'Unidad autorizada: ${autorizacion.numeroEconomico}'
                       : 'Sin unidad autorizada',
                   style: TextStyle(
-                      color: _autorizacion != null
+                      color: autorizacion != null
                           ? Colores.exito
                           : Colores.alerta)),
-              if (_autorizacion != null) ...[
+              if (autorizacion != null) ...[
                 const SizedBox(height: 8),
-                Text('Conductor: ${_autorizacion!.nombre}'),
+                Text('Conductor: ${autorizacion.nombre}'),
                 Text(
-                  'Ruta: ${_autorizacion!.numeroRuta ?? "Sin asignar"}',
+                  'Ruta: ${autorizacion.numeroRuta ?? "Sin asignar"}',
                 ),
                 Text(
-                  'Rol GPS: ${_autorizacion!.rolGps.toUpperCase()}',
+                  'Rol GPS: ${autorizacion.rolGps.toUpperCase()}',
                   style: const TextStyle(
                     color: Colores.exito,
                     fontWeight: FontWeight.bold,
@@ -298,53 +365,55 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
                 for (final s in _intervalosS)
                   ChoiceChip(
                       label: Text('$s s'),
-                      selected: _intervaloS == s,
-                      onSelected: _activo
+                      selected: transmision.intervalo.inSeconds == s,
+                      onSelected: transmision.ocupado
                           ? null
-                          : (_) => setState(() => _intervaloS = s)),
+                          : (_) => context
+                              .read<TransmisionModelo>()
+                              .seleccionarIntervalo(Duration(seconds: s))),
               ]),
-          if (_modo == ModoTransmision.real)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Segundo plano (experimental)'),
-              subtitle: const Text(
-                  'Servicio en primer plano de Android con notificación. No verificado en dispositivo.',
-                  style: TextStyle(fontSize: 11)),
-              value: _segundoPlano,
-              onChanged:
-                  _activo ? null : (v) => setState(() => _segundoPlano = v),
-            ),
+          const SizedBox(height: 8),
+          const Text(
+            'La transmisión continuará aunque salgas de esta pantalla, minimices la aplicación o bloquees el dispositivo. Puedes detenerla desde el modo conductor.',
+            style: TextStyle(color: Colores.atenuado, fontSize: 12),
+          ),
           const SizedBox(height: 6),
-          Text(_descripcion(),
+          Text(_descripcion(transmision),
               style: const TextStyle(color: Colores.atenuado, fontSize: 12)),
           const SizedBox(height: 10),
-          _activo
+          transmision.ocupado
               ? FilledButton.tonal(
-                  onPressed: _detener, child: const Text('Detener transmisión'))
+                  onPressed: transmision.estado == EstadoTransmision.deteniendo
+                      ? null
+                      : _detener,
+                  child: const Text('Detener transmisión'))
               : FilledButton(
-                  onPressed: () => _iniciar(datos),
+                  onPressed: _iniciar,
                   child: const Text('Iniciar transmisión')),
         ]),
         _Panel(titulo: 'Estado', hijos: [
           Row(children: [
             Expanded(
                 child: Text(
-                    switch (_est.estado) {
+                    switch (est.estado) {
                       EstadoTransmision.detenido => 'Detenido',
                       EstadoTransmision.iniciando => 'Iniciando…',
                       EstadoTransmision.activo => 'Activo',
+                      EstadoTransmision.deteniendo => 'Deteniendo…',
                       EstadoTransmision.sinPermiso =>
                         'Sin permiso de ubicación',
+                      EstadoTransmision.noAutorizado =>
+                        'Autorización rechazada',
                       EstadoTransmision.error => 'Error',
                     },
                     style: const TextStyle(fontWeight: FontWeight.w700))),
           ]),
           const SizedBox(height: 6),
           Text(
-              'Entregadas al servidor: ${_est.enviadas} · En buffer: ${_est.pendientes}/${Parametros.maxBufferTransmision} · Descartadas: ${_est.descartadas}',
+              'Entregadas al servidor: ${est.enviadas} · En buffer: ${est.pendientes}/${Parametros.maxBufferTransmision} · Descartadas: ${est.descartadas}',
               style: const TextStyle(fontSize: 12)),
-          if (_est.ultimaDuracionEnvioMs != null)
-            Text('Último envío: ${_est.ultimaDuracionEnvioMs} ms',
+          if (est.ultimaDuracionEnvioMs != null)
+            Text('Último envío: ${est.ultimaDuracionEnvioMs} ms',
                 style: const TextStyle(fontSize: 12, color: Colores.atenuado)),
           if (l != null) ...[
             const SizedBox(height: 6),
@@ -355,10 +424,10 @@ class _PantallaTransmisorState extends State<PantallaTransmisor> {
                 'Velocidad: ${formatearKmh(l.velocidadKmh)} · Precisión: ${l.precisionM == null ? 'Sin dato' : '${l.precisionM!.round()} m'} · ${l.origen == OrigenDato.real ? 'GPS real' : 'simulado'}',
                 style: const TextStyle(fontSize: 12, color: Colores.atenuado)),
           ],
-          if (_est.ultimoError != null)
+          if (est.ultimoError != null)
             Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(_est.ultimoError!,
+                child: Text(est.ultimoError!,
                     style:
                         const TextStyle(color: Colores.error, fontSize: 12))),
         ]),

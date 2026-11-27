@@ -20,6 +20,7 @@ class PantallaSeguimiento extends StatefulWidget {
 
 class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
   String? _numero;
+  int? _idParadaSeleccionada;
 
   @override
   void initState() {
@@ -33,7 +34,13 @@ class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
     final rp = (_numero != null ? datos.rutaPorNumero(_numero!) : null) ??
         (datos.rutas.isEmpty ? null : datos.rutas.first);
     final unidad = rp == null ? null : datos.unidadDeRuta(rp.ruta.idRuta);
-    final est = unidad == null ? null : datos.estimaciones[unidad.idUnidad];
+    final est = unidad == null
+        ? null
+        : _idParadaSeleccionada == null
+            ? datos.estimacionSiguiente(unidad.idUnidad, rp!) ??
+                datos.estimaciones[unidad.idUnidad]
+            : datos.estimacionParaParada(
+                unidad.idUnidad, _idParadaSeleccionada!);
 
     return PantallaBase(
       titulo: 'Seguimiento',
@@ -52,7 +59,10 @@ class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
               ChoiceChip(
                 label: Text('Ruta ${r.ruta.numeroRuta}'),
                 selected: r.ruta.numeroRuta == rp.ruta.numeroRuta,
-                onSelected: (_) => setState(() => _numero = r.ruta.numeroRuta),
+                onSelected: (_) => setState(() {
+                  _numero = r.ruta.numeroRuta;
+                  _idParadaSeleccionada = null;
+                }),
               ),
           ]),
           const SizedBox(height: 8),
@@ -66,20 +76,40 @@ class _PantallaSeguimientoState extends State<PantallaSeguimiento> {
             ),
           ),
           const SizedBox(height: 10),
+          DropdownButtonFormField<int>(
+            initialValue: _idParadaSeleccionada,
+            decoration: const InputDecoration(labelText: 'Estimar llegada a'),
+            items: [
+              const DropdownMenuItem<int>(
+                value: null,
+                child: Text('Siguiente parada'),
+              ),
+              for (final parada in rp.paradas)
+                DropdownMenuItem<int>(
+                  value: parada.idParada,
+                  child: Text(parada.nombre),
+                ),
+            ],
+            onChanged: (id) => setState(() => _idParadaSeleccionada = id),
+          ),
+          const SizedBox(height: 10),
           MapaRuta(
               rutas: [rp],
               unidades: datos.unidades,
               altura: 280,
-              idParadaObjetivo: est?.idParadaObjetivo),
+              idParadaObjetivo: _idParadaSeleccionada ?? est?.idParadaObjetivo),
           const SizedBox(height: 14),
-          PanelSeguimiento(rutaConParadas: rp),
+          PanelSeguimiento(
+            rutaConParadas: rp,
+            idParadaObjetivo: _idParadaSeleccionada,
+          ),
           const SizedBox(height: 16),
           const Text('Paradas',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           ListaParadas(
               paradas: rp.paradas,
-              idParadaObjetivo: est?.idParadaObjetivo,
+              idParadaObjetivo: _idParadaSeleccionada ?? est?.idParadaObjetivo,
               color: colorDeHex(rp.ruta.colorHex)),
         ],
       ],

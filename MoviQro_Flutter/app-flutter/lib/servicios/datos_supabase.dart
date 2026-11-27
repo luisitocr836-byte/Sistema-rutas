@@ -162,13 +162,12 @@ class DatosSupabase implements ProveedorDatos {
         .gte('fecha_calculo', desde)
         .order('fecha_calculo', ascending: false)
         .limit(200);
-    final vistas = <int>{};
+    final vistas = <String>{};
     final resultado = <Estimacion>[];
     for (final f in filas) {
-      final id = _i(f['id_unidad']);
-      if (id == null || vistas.contains(id)) continue;
-      vistas.add(id);
-      resultado.add(_aEstimacion(f));
+      final estimacion = _aEstimacion(f);
+      final clave = '${estimacion.idUnidad}:${estimacion.idParadaObjetivo}';
+      if (vistas.add(clave)) resultado.add(estimacion);
     }
     return resultado;
   }

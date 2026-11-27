@@ -7,7 +7,7 @@ const int capacidadBufferPorDefecto = 20;
 
 class ResultadoVaciado {
   final int enviadas;
-  final String? error;
+  final Object? error;
   const ResultadoVaciado(this.enviadas, [this.error]);
 }
 
@@ -64,7 +64,7 @@ class BufferTelemetria {
           descartadas++;
         }
       }
-      return ResultadoVaciado(0, e.toString());
+      return ResultadoVaciado(0, e);
     } finally {
       _vaciando = false;
       _limpiarSolicitado = false;

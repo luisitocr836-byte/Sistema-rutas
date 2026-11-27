@@ -104,7 +104,9 @@ Abra la pestaña **Seguimiento** de la app: verá la unidad "Demostración" y su
 
 ## 5. Modo conductor
 
-*Inicio → Modo conductor*: inicie sesión con la cuenta autorizada, elija intervalo (3–10 s) y pulse **Iniciar transmisión**. Valida cada lectura, acumula hasta **20** en un buffer y las reenvía al recuperar conexión. **Demostración**: simula el recorrido en pantalla y **no** escribe en la base (la RLS solo admite posiciones reales). **Segundo plano**: servicio en primer plano de Android (`geolocator`) con notificación; **no verificado en dispositivo**; requiere conceder "Permitir siempre".
+*Inicio → Modo conductor*: inicie sesión con la cuenta autorizada, conceda ubicación precisa y notificaciones, elija intervalo (3–10 s) y pulse **Iniciar transmisión**. Valida cada lectura, acumula hasta **20** en un buffer y las reenvía al recuperar conexión. El controlador global mantiene el servicio al salir de la pantalla; el servicio en primer plano de Geolocator conserva las lecturas al minimizar o bloquear el teléfono. Se inicia solo desde una acción explícita con la app visible; no solicita `ACCESS_BACKGROUND_LOCATION` ni reinicia la transmisión tras reiniciar la app.
+
+El manifiesto de Geolocator declara el servicio con `foregroundServiceType="location"`; la app declara `FOREGROUND_SERVICE_LOCATION` para Android 14 y posteriores. No se duplica la declaración del servicio en el manifiesto de la app. Android o el fabricante todavía pueden terminar el proceso/servicio; la transmisión no sobrevive a una detención forzada, al cierre del proceso ni a restricciones agresivas de batería. El comportamiento debe verificarse en dispositivos físicos antes de considerarlo validado.
 
 ## 6. Pruebas
 

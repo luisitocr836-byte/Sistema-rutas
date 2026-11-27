@@ -46,8 +46,10 @@ class _MapaRutaState extends State<MapaRuta> {
     final ids = widget.rutas.map((r) => r.ruta.idRuta).join(',');
     final idsAntes = old.rutas.map((r) => r.ruta.idRuta).join(',');
     if (ids != idsAntes) _ajustar();
-    if (widget.versionCamara != old.versionCamara && widget.miUbicacion != null) {
-      _ctrl?.animateCamera(CameraUpdate.newLatLngZoom(_ll(widget.miUbicacion!), 15));
+    if (widget.versionCamara != old.versionCamara &&
+        widget.miUbicacion != null) {
+      _ctrl?.animateCamera(
+          CameraUpdate.newLatLngZoom(_ll(widget.miUbicacion!), 15));
     }
   }
 
@@ -61,7 +63,10 @@ class _MapaRutaState extends State<MapaRuta> {
     final puntos = [for (final r in widget.rutas) ...r.ruta.trazado];
     final c = _ctrl;
     if (c == null || puntos.isEmpty) return;
-    var minLat = puntos.first.latitud, maxLat = minLat, minLon = puntos.first.longitud, maxLon = minLon;
+    var minLat = puntos.first.latitud,
+        maxLat = minLat,
+        minLon = puntos.first.longitud,
+        maxLon = minLon;
     for (final p in puntos) {
       if (p.latitud < minLat) minLat = p.latitud;
       if (p.latitud > maxLat) maxLat = p.latitud;
@@ -73,10 +78,13 @@ class _MapaRutaState extends State<MapaRuta> {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       if (!mounted) return;
       if (minLat == maxLat && minLon == maxLon) {
-        await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng(minLat, minLon), 15));
+        await c.animateCamera(
+            CameraUpdate.newLatLngZoom(LatLng(minLat, minLon), 15));
       } else {
         await c.animateCamera(CameraUpdate.newLatLngBounds(
-          LatLngBounds(southwest: LatLng(minLat, minLon), northeast: LatLng(maxLat, maxLon)),
+          LatLngBounds(
+              southwest: LatLng(minLat, minLon),
+              northeast: LatLng(maxLat, maxLon)),
           48,
         ));
       }
@@ -103,25 +111,34 @@ class _MapaRutaState extends State<MapaRuta> {
           markerId: MarkerId('parada_${p.idParada}'),
           position: _ll(p),
           icon: BitmapDescriptor.defaultMarkerWithHue(
-            p.idParada == widget.idParadaObjetivo ? BitmapDescriptor.hueRose : BitmapDescriptor.hueAzure,
+            p.idParada == widget.idParadaObjetivo
+                ? BitmapDescriptor.hueRose
+                : BitmapDescriptor.hueAzure,
           ),
-          infoWindow: InfoWindow(title: '${p.ordenSecuencia}. ${p.nombre}', snippet: p.referenciaVial),
+          infoWindow: InfoWindow(
+              title: '${p.ordenSecuencia}. ${p.nombre}',
+              snippet: p.referenciaVial),
         ));
       }
     }
 
     final ahora = DateTime.now().millisecondsSinceEpoch;
     for (final u in widget.unidades.values) {
-      if (!u.tienePosicion || (u.idRuta != null && !idsRutas.contains(u.idRuta))) continue;
+      if (!u.tienePosicion ||
+          (u.idRuta != null && !idsRutas.contains(u.idRuta))) {
+        continue;
+      }
       final simulada = u.ultimoOrigenDato == OrigenDato.simulado;
       final estado = estadoDeUnidad(u, ahora);
       marcadores.add(Marker(
         markerId: MarkerId('unidad_${u.idUnidad}'),
         position: LatLng(u.ultimaLatitud!, u.ultimaLongitud!),
-        icon: BitmapDescriptor.defaultMarkerWithHue(simulada ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueGreen),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+            simulada ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueGreen),
         infoWindow: InfoWindow(
           title: '${u.numeroEconomico}${simulada ? ' · Demostración' : ''}',
-          snippet: '${textoEstadoUnidad[estado]} · ${formatearKmh(u.ultimaVelocidadKmh)}',
+          snippet:
+              '${textoEstadoUnidad[estado]} · ${formatearKmh(u.ultimaVelocidadKmh)}',
         ),
       ));
     }
@@ -137,7 +154,8 @@ class _MapaRutaState extends State<MapaRuta> {
     }
 
     final mapa = GoogleMap(
-      initialCameraPosition: const CameraPosition(target: _centroPorDefecto, zoom: 13),
+      initialCameraPosition:
+          const CameraPosition(target: _centroPorDefecto, zoom: 13),
       polylines: polilineas,
       markers: marcadores,
       zoomControlsEnabled: false,
@@ -150,6 +168,8 @@ class _MapaRutaState extends State<MapaRuta> {
     );
 
     if (widget.altura == null) return mapa;
-    return ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(height: widget.altura, child: mapa));
+    return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(height: widget.altura, child: mapa));
   }
 }

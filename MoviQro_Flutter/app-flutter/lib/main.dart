@@ -6,7 +6,6 @@ import 'config/entorno.dart';
 import 'config/tema.dart';
 import 'estado/datos_modelo.dart';
 import 'pantallas/raiz.dart';
-import 'servicios/datos_local.dart';
 import 'servicios/datos_supabase.dart';
 import 'servicios/favoritos.dart';
 import 'servicios/proveedor_datos.dart';
@@ -16,11 +15,17 @@ Future<void> main() async {
 
   ProveedorDatos proveedor;
   if (Entorno.supabaseConfigurado) {
-    await Supabase.initialize(url: Entorno.supabaseUrl, anonKey: Entorno.supabaseAnonKey);
+    await Supabase.initialize(
+      url: Entorno.supabaseUrl,
+      publishableKey: Entorno.supabaseAnonKey,
+    );
     proveedor = DatosSupabase(Supabase.instance.client);
   } else {
-    // Sin credenciales: modo local de demostración (rutas incluidas + unidades SIMULADAS).
-    proveedor = DatosLocal();
+    runApp(const MaterialApp(
+        home: Scaffold(
+            body: Center(
+                child: Text('Servicio no disponible: configura Supabase.')))));
+    return;
   }
 
   final favoritos = Favoritos();

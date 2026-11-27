@@ -15,13 +15,28 @@ void main() {
   });
 
   test('geometrías o vértices inválidos lanzan FormatException', () {
-    expect(() => lineStringGeoJsonACoordenadas({'type': 'Point', 'coordinates': [1, 2]}), throwsFormatException);
     expect(
-      () => lineStringGeoJsonACoordenadas({'type': 'LineString', 'coordinates': [[0, 0]]}),
+        () => lineStringGeoJsonACoordenadas({
+              'type': 'Point',
+              'coordinates': [1, 2]
+            }),
+        throwsFormatException);
+    expect(
+      () => lineStringGeoJsonACoordenadas({
+        'type': 'LineString',
+        'coordinates': [
+          [0, 0]
+        ]
+      }),
       throwsFormatException,
     );
     expect(
-      () => lineStringGeoJsonACoordenadas({'type': 'LineString', 'coordinates': [['a', 1]]}),
+      () => lineStringGeoJsonACoordenadas({
+        'type': 'LineString',
+        'coordinates': [
+          ['a', 1]
+        ]
+      }),
       throwsFormatException,
     );
   });

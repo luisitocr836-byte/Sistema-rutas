@@ -19,7 +19,8 @@ void main() {
     final punto = puntoAlolargoDeRuta(trazado, medio);
     final s = seleccionarSiguienteParada(trazado, paradas, punto);
     expect(s!.parada.ordenSecuencia, 3);
-    expect(s.distanciaPorRutaM, closeTo((pos(paradas[2]) - pos(paradas[1])) / 2, 5));
+    expect(s.distanciaPorRutaM,
+        closeTo((pos(paradas[2]) - pos(paradas[1])) / 2, 5));
   });
 
   test('en la última parada el objetivo está a ~0 m', () {
@@ -29,7 +30,9 @@ void main() {
   });
 
   test('sin trazado o sin paradas devuelve null', () {
-    expect(seleccionarSiguienteParada(const [], paradas, trazado.first), isNull);
-    expect(seleccionarSiguienteParada(trazado, const [], trazado.first), isNull);
+    expect(
+        seleccionarSiguienteParada(const [], paradas, trazado.first), isNull);
+    expect(
+        seleccionarSiguienteParada(trazado, const [], trazado.first), isNull);
   });
 }

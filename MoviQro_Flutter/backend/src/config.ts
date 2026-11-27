@@ -56,7 +56,6 @@ export function cargarConfigWorker(env: Env): ConfigWorker {
     eta: {
       ...base,
       pesoProveedor: numero(env, 'ETA_PESO_PROVEEDOR', base.pesoProveedor, 0, 1),
-      velocidadRespaldoKmh: numero(env, 'ETA_VELOCIDAD_RESPALDO_KMH', base.velocidadRespaldoKmh, 3, 80),
       velocidadReferenciaKmh: numero(env, 'ETA_VELOCIDAD_REFERENCIA_KMH', base.velocidadReferenciaKmh, 5, 120),
       radioLlegadaM: numero(env, 'ETA_RADIO_LLEGADA_M', base.radioLlegadaM, 10, 200),
       velocidad: {

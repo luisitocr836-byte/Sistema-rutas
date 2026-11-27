@@ -47,13 +47,18 @@ ThemeData temaMoviqro() {
       surface: Colores.panel,
       error: Colores.error,
     ),
-    appBarTheme: const AppBarTheme(backgroundColor: Colores.fondo, foregroundColor: Colores.texto, elevation: 0),
+    appBarTheme: const AppBarTheme(
+        backgroundColor: Colores.fondo,
+        foregroundColor: Colores.texto,
+        elevation: 0),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colores.navegacion,
       indicatorColor: Colores.azulOscuro,
-      labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, color: Colores.texto)),
+      labelTextStyle: WidgetStateProperty.all(
+          const TextStyle(fontSize: 11, color: Colores.texto)),
     ),
-    textTheme: base.textTheme.apply(bodyColor: Colores.texto, displayColor: Colores.texto),
+    textTheme: base.textTheme
+        .apply(bodyColor: Colores.texto, displayColor: Colores.texto),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }

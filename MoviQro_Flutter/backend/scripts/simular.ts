@@ -16,7 +16,8 @@
 import 'dotenv/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { RUTAS_LOCALES } from '../core/rutasLocales';
-import { SimuladorUnidad, calcularEta, validarCoordenadas } from '../core';
+import { calcularEta, validarCoordenadas } from '../core';
+import { SimuladorUnidad } from '../core/simulacion';
 
 function opcion(nombre: string, porDefecto: string): string {
   const a = process.argv.find((x) => x.startsWith(`--${nombre}=`));

@@ -51,7 +51,7 @@ export class RepositorioSupabase implements RepositorioEta {
       idUnidad: data.id_unidad,
       idRuta: data.id_ruta,
       numeroEconomico: data.numero_economico,
-      estadoOperativo: data.estado_operativo,
+      estadoOperativo: ['en_ruta', 'desvio'].includes(data.estado_operativo) ? 'activa' : data.estado_operativo === 'activa' ? 'activa' : 'inactiva',
       ultimaLatitud: data.ultima_latitud,
       ultimaLongitud: data.ultima_longitud,
       ultimaVelocidadKmh: data.ultima_velocidad_kmh,
@@ -99,6 +99,8 @@ export class RepositorioSupabase implements RepositorioEta {
       .from('coordenadas_log')
       .select('latitud, longitud, velocidad_kmh, precision_gps_m, fecha_hora, origen_dato')
       .eq('id_unidad', idUnidad)
+      .eq('gps_rol', 'principal')
+      .eq('origen_dato', 'real')
       .order('fecha_hora', { ascending: false })
       .limit(limite);
     if (error) aError('No se pudieron leer las lecturas', error);
@@ -125,6 +127,7 @@ export class RepositorioSupabase implements RepositorioEta {
       eta_estimado_min: Math.round(e.etaEstimadoMin * 100) / 100,
       latencia_respuesta_ms: Math.round(e.latenciaRespuestaMs),
       es_simulado: e.esSimulado,
+      origen_dato: e.esSimulado ? 'simulado' : 'real',
     });
     if (error) aError('No se pudo guardar la estimación', error);
   }
@@ -142,9 +145,13 @@ export class RepositorioSupabase implements RepositorioEta {
   async obtenerObservaciones(idRuta?: number, incluirSimulados = false): Promise<ObservacionEta[]> {
     let q = this.db
       .from('estimaciones_eta')
-      .select('eta_estimado_min, tiempo_real_min, es_simulado, unidades!inner(id_ruta)')
+      .select('eta_estimado_min, tiempo_real_min, es_simulado, origen_dato, unidades!inner(id_ruta)')
       .not('tiempo_real_min', 'is', null);
-    if (!incluirSimulados) q = q.eq('es_simulado', false);
+    if (incluirSimulados) {
+      q = q.in('origen_dato', ['real', 'simulado']);
+    } else {
+      q = q.eq('origen_dato', 'real').eq('es_simulado', false);
+    }
     if (idRuta !== undefined) q = q.eq('unidades.id_ruta', idRuta);
     const { data, error } = await q;
     if (error) aError('No se pudieron leer las observaciones', error);

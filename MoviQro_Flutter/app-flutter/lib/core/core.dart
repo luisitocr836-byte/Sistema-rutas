@@ -4,7 +4,6 @@ export 'geojson.dart';
 export 'mae.dart';
 export 'proveedores.dart';
 export 'siguiente_parada.dart';
-export 'simulacion.dart';
 export 'telemetria.dart';
 export 'tipos.dart';
 export 'velocidad.dart';

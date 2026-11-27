@@ -34,22 +34,33 @@ class PanelSeguimiento extends StatelessWidget {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colores.panel, border: Border.all(color: Colores.linea), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+            color: Colores.panel,
+            border: Border.all(color: Colores.linea),
+            borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Expanded(child: Text('Seguimiento de la unidad', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-            if (unidad != null && unidad.tienePosicion) InsigniaDato(simulada ? TipoDato.demostracion : TipoDato.real),
+            const Expanded(
+                child: Text('Seguimiento de la unidad',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+            if (unidad != null && unidad.tienePosicion)
+              InsigniaDato(simulada ? TipoDato.demostracion : TipoDato.real),
           ]),
           const SizedBox(height: 10),
           if (unidad == null)
-            const Text('No hay unidades asignadas a esta ruta.', style: TextStyle(color: Colores.atenuado))
+            const Text('No hay unidades asignadas a esta ruta.',
+                style: TextStyle(color: Colores.atenuado))
           else ...[
             _Fila('Unidad', unidad.numeroEconomico),
             _Fila('Estado', textoEstadoUnidad[estado]!),
             _Fila('Velocidad', formatearKmh(unidad.ultimaVelocidadKmh)),
             _Fila('Última posición', describirEdad(edad)),
             const Divider(height: 22, color: Colores.linea),
-            if (est == null || !vigente || estado == EstadoUnidad.sinDatos || estado == EstadoUnidad.sinSenal)
+            if (est == null ||
+                !vigente ||
+                estado == EstadoUnidad.sinDatos ||
+                estado == EstadoUnidad.sinSenal)
               Text(
                 estado == EstadoUnidad.sinDatos
                     ? 'Sin estimación disponible: aún no hay posiciones GPS de esta unidad.'
@@ -60,12 +71,20 @@ class PanelSeguimiento extends StatelessWidget {
               )
             else ...[
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(formatearMinutos(est.etaEstimadoMin), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Colores.azul)),
+                Text(formatearMinutos(est.etaEstimadoMin),
+                    style: const TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: Colores.azul)),
                 const SizedBox(width: 10),
-                InsigniaDato(est.esSimulado ? TipoDato.demostracion : TipoDato.estimado),
+                InsigniaDato(
+                    est.esSimulado ? TipoDato.demostracion : TipoDato.estimado),
               ]),
               const SizedBox(height: 6),
-              Text('hasta ${objetivo?.nombre ?? 'la siguiente parada'} · ${formatearDistancia(est.distanciaRestanteM)}', style: const TextStyle(color: Colores.atenuado, fontSize: 12)),
+              Text(
+                  'hasta ${objetivo?.nombre ?? 'la siguiente parada'} · ${formatearDistancia(est.distanciaRestanteM)}',
+                  style:
+                      const TextStyle(color: Colores.atenuado, fontSize: 12)),
               const SizedBox(height: 4),
               Text(
                 'Cálculo: ${est.fuenteCalculo == FuenteCalculo.respaldoRuta ? 'respaldo por trazado' : est.fuenteCalculo.db}'
@@ -88,9 +107,13 @@ class _Fila extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(k, style: const TextStyle(color: Colores.atenuado, fontSize: 13)),
-          Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        child:
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(k,
+              style: const TextStyle(color: Colores.atenuado, fontSize: 13)),
+          Text(v,
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ]),
       );
 }

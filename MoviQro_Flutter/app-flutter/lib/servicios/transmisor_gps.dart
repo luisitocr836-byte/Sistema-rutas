@@ -7,7 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/entorno.dart';
 import '../core/core.dart';
 
-enum ModoTransmision { real, demostracion }
+enum ModoTransmision { real }
 
 enum EstadoTransmision { detenido, iniciando, activo, sinPermiso, error }
 
@@ -46,9 +46,12 @@ class EstadisticasTransmision {
         enviadas: enviadas ?? this.enviadas,
         pendientes: pendientes ?? this.pendientes,
         descartadas: descartadas ?? this.descartadas,
-        ultimoError: identical(ultimoError, _sinCambio) ? this.ultimoError : ultimoError as String?,
+        ultimoError: identical(ultimoError, _sinCambio)
+            ? this.ultimoError
+            : ultimoError as String?,
         ultimaLectura: ultimaLectura ?? this.ultimaLectura,
-        ultimaDuracionEnvioMs: ultimaDuracionEnvioMs ?? this.ultimaDuracionEnvioMs,
+        ultimaDuracionEnvioMs:
+            ultimaDuracionEnvioMs ?? this.ultimaDuracionEnvioMs,
       );
 }
 
@@ -57,32 +60,32 @@ const Object _sinCambio = Object();
 /// Escribe un lote de filas en coordenadas_log. Lanza si falla (sin red, RLS, etc.).
 typedef EnviarLote = Future<void> Function(List<Map<String, Object?>> filas);
 
-/// Envío real a Supabase (requiere sesión de un usuario autorizado en autorizaciones_transmision).
-EnviarLote enviarASupabase(SupabaseClient db) =>
-    (filas) async {
-      await db.from('coordenadas_log').insert(filas);
+/// Envío real a Supabase (requiere sesión de un usuario autorizado).
+EnviarLote enviarASupabase(SupabaseClient db) => (filas) async {
+      final resultado = await db.rpc('gps_recibir', params: {'p_filas': filas});
+      // El servidor puede descartar muestras; el contador local indica lotes entregados.
+      if (resultado is! Map) throw StateError('Respuesta GPS inválida');
     };
 
 /// Transmisor GPS (módulo emisor).
 ///  - Captura latitud, longitud, velocidad (km/h), marca de tiempo y precisión.
 ///  - Valida cada lectura; descarta las inválidas sin interrumpir la captura.
 ///  - Acumula hasta 20 posiciones en un buffer y reintenta ante fallos de conectividad.
-///  - Modo demostración: desplaza una unidad simulada por la ruta (lecturas marcadas simulado)
-///    y NO escribe en la base de datos (la política RLS solo admite origen 'real').
 ///  - Segundo plano: servicio en primer plano de Android vía geolocator. NO VERIFICADO en dispositivo.
 class TransmisorGps {
   final int idUnidad;
   final Duration intervalo;
   final ModoTransmision modo;
   final bool segundoPlano;
-  final List<Coordenada>? trazadoDemo;
   final EnviarLote? enviar;
   final void Function(EstadisticasTransmision) alCambiar;
 
-  final BufferTelemetria _buffer = BufferTelemetria(Parametros.maxBufferTransmision);
+  final BufferTelemetria _buffer =
+      BufferTelemetria(Parametros.maxBufferTransmision);
   StreamSubscription<Position>? _suscripcion;
-  Timer? _temporizador;
+  Future<void> _envioEnCurso = Future<void>.value();
   bool _activo = false;
+  int _generacion = 0;
   EstadisticasTransmision _est = const EstadisticasTransmision();
 
   TransmisorGps({
@@ -90,7 +93,6 @@ class TransmisorGps {
     required this.intervalo,
     required this.modo,
     this.segundoPlano = false,
-    this.trazadoDemo,
     required this.enviar,
     required this.alCambiar,
   });
@@ -119,42 +121,30 @@ class TransmisorGps {
   Future<void> iniciar() async {
     if (_activo) return;
     _activo = true;
+    _generacion++;
+    _envioEnCurso = Future<void>.value();
     _publicar(estado: EstadoTransmision.iniciando, ultimoError: null);
-
-    if (modo == ModoTransmision.demostracion) {
-      final traz = trazadoDemo;
-      if (traz == null || traz.length < 2) {
-        _activo = false;
-        _publicar(estado: EstadoTransmision.error, ultimoError: 'No hay trazado disponible para la demostración.');
-        return;
-      }
-      final sim = SimuladorUnidad(
-        trazado: traz,
-        velocidadKmh: 35,
-        intervaloS: intervalo.inMilliseconds / 1000,
-        bucle: true,
-        tiempoInicialMs: DateTime.now().millisecondsSinceEpoch,
-      );
-      _publicar(estado: EstadoTransmision.activo);
-      _temporizador = Timer.periodic(intervalo, (_) {
-        _procesar(sim.avanzar().copiarCon(timestampMs: DateTime.now().millisecondsSinceEpoch));
-      });
-      return;
-    }
 
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         _activo = false;
-        _publicar(estado: EstadoTransmision.error, ultimoError: 'El GPS del dispositivo está desactivado. Actívalo en los ajustes.');
+        _publicar(
+            estado: EstadoTransmision.error,
+            ultimoError:
+                'El GPS del dispositivo está desactivado. Actívalo en los ajustes.');
         return;
       }
       var permiso = await Geolocator.checkPermission();
-      if (permiso == LocationPermission.denied) permiso = await Geolocator.requestPermission();
-      if (permiso == LocationPermission.denied || permiso == LocationPermission.deniedForever) {
+      if (permiso == LocationPermission.denied) {
+        permiso = await Geolocator.requestPermission();
+      }
+      if (permiso == LocationPermission.denied ||
+          permiso == LocationPermission.deniedForever) {
         _activo = false;
         _publicar(
           estado: EstadoTransmision.sinPermiso,
-          ultimoError: 'Se necesita el permiso de ubicación para transmitir. Actívalo en los ajustes del dispositivo.',
+          ultimoError:
+              'Se necesita el permiso de ubicación para transmitir. Actívalo en los ajustes del dispositivo.',
         );
         return;
       }
@@ -171,13 +161,15 @@ class TransmisorGps {
         foregroundNotificationConfig: segundoPlano
             ? const ForegroundNotificationConfig(
                 notificationTitle: 'MoviQro · transmitiendo posición',
-                notificationText: 'La posición de la unidad se envía mientras el modo conductor está activo.',
+                notificationText:
+                    'La posición de la unidad se envía mientras el modo conductor está activo.',
                 enableWakeLock: true,
                 setOngoing: true,
               )
             : null,
       );
-      _suscripcion = Geolocator.getPositionStream(locationSettings: settings).listen(
+      _suscripcion =
+          Geolocator.getPositionStream(locationSettings: settings).listen(
         (pos) {
           _procesar(LecturaGps(
             latitud: pos.latitude,
@@ -194,47 +186,100 @@ class TransmisorGps {
       _publicar(estado: EstadoTransmision.activo);
     } catch (e) {
       _activo = false;
-      _publicar(estado: EstadoTransmision.error, ultimoError: 'No se pudo iniciar el GPS: $e');
+      _publicar(
+          estado: EstadoTransmision.error,
+          ultimoError: 'No se pudo iniciar el GPS: $e');
     }
   }
 
   Future<void> _procesar(LecturaGps lectura) async {
+    if (!_activo) return;
+
+    if (lectura.origen != OrigenDato.real) {
+      _publicar(ultimoError: 'Ubicación simulada rechazada.');
+      return;
+    }
+
+    final ahora = DateTime.now().millisecondsSinceEpoch;
+    final edad = ahora - lectura.timestampMs;
+    if (edad > 15000 || edad < -2000) {
+      _publicar(ultimoError: 'Lectura GPS fuera de vigencia.');
+      return;
+    }
+
+    final precision = lectura.precisionM;
+    if (precision == null ||
+        !precision.isFinite ||
+        precision <= 0 ||
+        precision > 20) {
+      _publicar(ultimoError: 'Precisión GPS insuficiente.');
+      return;
+    }
+
+    final velocidad = lectura.velocidadKmh;
+    if (velocidad != null &&
+        (!velocidad.isFinite || velocidad < 0 || velocidad > 110)) {
+      _publicar(ultimoError: 'Velocidad GPS fuera de rango.');
+      return;
+    }
+
     final v = validarCoordenadas(lectura.latitud, lectura.longitud);
     if (!v.valido) {
       _publicar(ultimoError: 'Lectura descartada: ${v.motivo}');
+      return;
+    }
+    if (modo == ModoTransmision.real && lectura.origen == OrigenDato.simulado) {
       return;
     }
     _buffer.agregar(lectura);
     _publicar(ultimaLectura: lectura);
 
     final envio = enviar;
-    // Las lecturas simuladas no se envían desde la app: la política RLS solo admite origen 'real'.
-    if (envio == null || lectura.origen == OrigenDato.simulado) {
-      if (lectura.origen == OrigenDato.simulado) {
-        await _buffer.vaciar((_) async {});
-        _publicar();
-      }
-      return;
-    }
+    if (envio == null) return;
+    await _programarEnvio(envio, _generacion);
+  }
+
+  Future<void> _programarEnvio(EnviarLote envio, int generacion) {
     final t0 = DateTime.now().millisecondsSinceEpoch;
-    final r = await _buffer.vaciar((lote) => envio([for (final l in lote) aFilaCoordenadasLog(idUnidad, l)]));
-    if (r.error != null) {
-      _publicar(ultimoError: 'Sin conexión o rechazo del servidor: ${r.error}. Se reintentará (${_buffer.tamano} en buffer).');
-    } else if (r.enviadas > 0) {
-      _publicar(
-        enviadas: _est.enviadas + r.enviadas,
-        ultimoError: null,
-        ultimaDuracionEnvioMs: DateTime.now().millisecondsSinceEpoch - t0,
+    final siguiente = _envioEnCurso.then((_) async {
+      if (!_activo || generacion != _generacion) return;
+
+      final r = await _buffer.vaciar(
+        (lote) => envio([
+          for (final l in lote) aFilaCoordenadasLog(idUnidad, l),
+        ]),
       );
-    }
+      if (!_activo || generacion != _generacion) return;
+
+      if (r.error != null) {
+        _publicar(
+          ultimoError:
+              'Sin conexión o rechazo del servidor: ${r.error}. Se reintentará (${_buffer.tamano} en buffer).',
+        );
+      } else if (r.enviadas > 0) {
+        _publicar(
+          enviadas: _est.enviadas + r.enviadas,
+          ultimoError: null,
+          ultimaDuracionEnvioMs: DateTime.now().millisecondsSinceEpoch - t0,
+        );
+      }
+    });
+
+    _envioEnCurso = siguiente;
+    return siguiente;
   }
 
   Future<void> detener() async {
     _activo = false;
+    _generacion++;
+
+    _buffer.limpiar();
     await _suscripcion?.cancel();
     _suscripcion = null;
-    _temporizador?.cancel();
-    _temporizador = null;
-    _publicar(estado: EstadoTransmision.detenido);
+
+    _publicar(
+      estado: EstadoTransmision.detenido,
+      ultimoError: null,
+    );
   }
 }

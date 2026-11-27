@@ -1,45 +1,53 @@
-import 'dart:convert';
-import 'dart:ui';
-import 'package:flutter/foundation.dart'; // Para debugPrint
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/core.dart';
 import 'proveedor_datos.dart';
 
 typedef _Fila = Map<String, dynamic>;
 
-double? _d(Object? x) => x is num ? x.toDouble() : (x is String ? double.tryParse(x) : null);
-int? _i(Object? x) => x is num ? x.toInt() : (x is String ? int.tryParse(x) : null);
+double? _d(Object? x) =>
+    x is num ? x.toDouble() : (x is String ? double.tryParse(x) : null);
+int? _i(Object? x) =>
+    x is num ? x.toInt() : (x is String ? int.tryParse(x) : null);
 
 Unidad _aUnidad(_Fila d) => Unidad(
-  idUnidad: _i(d['id_unidad'])!,
-  idRuta: _i(d['id_ruta']),
-  numeroEconomico: (d['numero_economico'] ?? '').toString(),
-  estadoOperativo: (d['estado_operativo'] ?? '').toString(),
-  ultimaLatitud: _d(d['ultima_latitud']),
-  ultimaLongitud: _d(d['ultima_longitud']),
-  ultimaVelocidadKmh: _d(d['ultima_velocidad_kmh']),
-  ultimaActualizacion: d['ultima_actualizacion'] as String?,
-  ultimoOrigenDato: OrigenDato.desdeDb(d['ultimo_origen_dato'] as String?),
-);
+      idUnidad: _i(d['id_unidad'])!,
+      idRuta: _i(d['id_ruta']),
+      numeroEconomico: (d['numero_economico'] ?? '').toString(),
+      estadoOperativo: ['en_ruta', 'desvio'].contains(d['estado_operativo'])
+          ? 'activa'
+          : (d['estado_operativo'] ?? '').toString(),
+      ultimaLatitud: _d(d['ultima_latitud']),
+      ultimaLongitud: _d(d['ultima_longitud']),
+      ultimaVelocidadKmh: _d(d['ultima_velocidad_kmh']),
+      ultimaActualizacion: d['ultima_actualizacion'] as String?,
+      ultimoOrigenDato: OrigenDato.desdeDb(d['ultimo_origen_dato'] as String?),
+    );
 
 Estimacion _aEstimacion(_Fila d) => Estimacion(
-  idEstimacion: _i(d['id_estimacion'])!,
-  idUnidad: _i(d['id_unidad'])!,
-  idParadaObjetivo: _i(d['id_parada_objetivo'])!,
-  distanciaRestanteM: _d(d['distancia_restante_m']) ?? 0,
-  velocidadSuavizadaKmh: _d(d['velocidad_suavizada_kmh']),
-  condicionTrafico: CondicionTrafico.desdeDb(d['condicion_trafico'] as String?),
-  fuenteCalculo: FuenteCalculo.desdeDb(d['fuente_calculo'] as String?),
-  etaEstimadoMin: _d(d['eta_estimado_min']) ?? 0,
-  tiempoRealMin: _d(d['tiempo_real_min']),
-  errorAbsolutoMin: _d(d['error_absoluto_min']),
-  errorPorcentual: _d(d['error_porcentual']),
-  latenciaRespuestaMs: _i(d['latencia_respuesta_ms']),
-  fechaCalculo: (d['fecha_calculo'] ?? '').toString(),
-  esSimulado: d['es_simulado'] == true,
-);
-
-Object? _jsonSiTexto(Object? x) => x is String ? jsonDecode(x) : x;
+      idEstimacion: _i(d['id_estimacion'])!,
+      idUnidad: _i(d['id_unidad'])!,
+      idParadaObjetivo: _i(d['id_parada_objetivo'])!,
+      distanciaRestanteM: _d(d['distancia_restante_m']) ?? 0,
+      velocidadSuavizadaKmh: _d(d['velocidad_suavizada_kmh']),
+      condicionTrafico: CondicionTrafico.desdeDb(
+          d['condicion_trafico'] == 'congestion_alta'
+              ? 'denso'
+              : d['condicion_trafico'] as String?),
+      fuenteCalculo: FuenteCalculo.desdeDb(switch (d['fuente_calculo']) {
+        'OSRM' => 'osrm',
+        'PostGIS_OSRM' => 'osrm',
+        'Google_Distance_Matrix' => 'google_distance_matrix',
+        'PostGIS_Base' => 'respaldo_ruta',
+        _ => d['fuente_calculo'] as String?
+      }),
+      etaEstimadoMin: _d(d['eta_estimado_min']) ?? 0,
+      tiempoRealMin: _d(d['tiempo_real_min']),
+      errorAbsolutoMin: _d(d['error_absoluto_min']),
+      errorPorcentual: _d(d['error_porcentual']),
+      latenciaRespuestaMs: _i(d['latencia_respuesta_ms']),
+      fechaCalculo: (d['fecha_calculo'] ?? '').toString(),
+      esSimulado: d['es_simulado'] == true,
+    );
 
 class DatosSupabase implements ProveedorDatos {
   final SupabaseClient _db;
@@ -51,8 +59,9 @@ class DatosSupabase implements ProveedorDatos {
   @override
   Future<List<RutaConParadas>> listarRutas() async {
     // 1. Consultamos las rutas y la nueva vista de paradas en paralelo
-    final rutas = await _db.from('rutas_flutter').select().order('numero_ruta');
-    final paradasData = await _db.from('paradas_flutter').select().order('orden_secuencia');
+    final rutas = await _db.from('v_rutas').select().order('numero_ruta');
+    final paradasData =
+        await _db.from('v_paradas').select().order('orden_secuencia');
 
     return [
       for (final r in rutas)
@@ -60,7 +69,8 @@ class DatosSupabase implements ProveedorDatos {
           ruta: Ruta(
             idRuta: _i(r['id_ruta'])!,
             numeroRuta: r['numero_ruta'].toString(),
-            nombre: r['numero_ruta'].toString(), // Ya no duplica la palabra "Ruta"
+            nombre:
+                r['numero_ruta'].toString(), // Ya no duplica la palabra "Ruta"
             origen: '',
             destino: '',
             distanciaKm: null,
@@ -69,7 +79,7 @@ class DatosSupabase implements ProveedorDatos {
             horarioFin: null,
             frecuenciaPromedioMin: null,
             activa: true,
-            trazado: _extraerCoordenadas(r['coordenadas_json']),
+            trazado: _extraerCoordenadas(r['trazado_geojson']),
             fuenteDatos: FuenteDatos.desdeDb(null),
           ),
           // 2. Filtramos y asignamos las paradas que pertenecen a esta ruta
@@ -116,7 +126,11 @@ class DatosSupabase implements ProveedorDatos {
   @override
   Future<List<Incidencia>> listarIncidencias() async {
     // Si no tienes la vista 'v_incidencias', cambia esto por 'incidencias_viales'
-    final filas = await _db.from('incidencias_viales').select().eq('activa', true).order('fecha_reporte', ascending: false);
+    final filas = await _db
+        .from('incidencias_viales')
+        .select()
+        .eq('activa', true)
+        .order('fecha_reporte', ascending: false);
     return [
       for (final i in filas)
         Incidencia(
@@ -136,10 +150,15 @@ class DatosSupabase implements ProveedorDatos {
 
   @override
   Future<List<Estimacion>> ultimasEstimaciones() async {
-    final desde = DateTime.now().toUtc().subtract(const Duration(minutes: 10)).toIso8601String();
+    final desde = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(minutes: 10))
+        .toIso8601String();
     final filas = await _db
         .from('estimaciones_eta')
         .select()
+        .eq('origen_dato', 'real')
+        .eq('es_simulado', false)
         .gte('fecha_calculo', desde)
         .order('fecha_calculo', ascending: false)
         .limit(200);
@@ -155,18 +174,19 @@ class DatosSupabase implements ProveedorDatos {
   }
 
   @override
-  Cancelar suscribirUnidades(void Function(Unidad) alCambiar, {void Function(EstadoRealtime)? alEstado}) {
+  Cancelar suscribirUnidades(void Function(Unidad) alCambiar,
+      {void Function(EstadoRealtime)? alEstado}) {
     final canal = _db
         .channel('app-unidades')
         .onPostgresChanges(
-      event: PostgresChangeEvent.all,
-      schema: 'public',
-      table: 'unidades',
-      callback: (payload) {
-        final n = payload.newRecord;
-        if (n.containsKey('id_unidad')) alCambiar(_aUnidad(n));
-      },
-    )
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'unidades',
+          callback: (payload) {
+            final n = payload.newRecord;
+            if (n.containsKey('id_unidad')) alCambiar(_aUnidad(n));
+          },
+        )
         .subscribe((estado, error) {
       alEstado?.call(switch (estado) {
         RealtimeSubscribeStatus.subscribed => EstadoRealtime.conectado,
@@ -185,14 +205,18 @@ class DatosSupabase implements ProveedorDatos {
     final canal = _db
         .channel('app-estimaciones')
         .onPostgresChanges(
-      event: PostgresChangeEvent.insert,
-      schema: 'public',
-      table: 'estimaciones_eta',
-      callback: (payload) {
-        final n = payload.newRecord;
-        if (n.containsKey('id_estimacion')) alLlegar(_aEstimacion(n));
-      },
-    )
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'estimaciones_eta',
+          callback: (payload) {
+            final n = payload.newRecord;
+            if (n.containsKey('id_estimacion') &&
+                n['origen_dato'] == 'real' &&
+                n['es_simulado'] == false) {
+              alLlegar(_aEstimacion(n));
+            }
+          },
+        )
         .subscribe();
     return () {
       _db.removeChannel(canal);

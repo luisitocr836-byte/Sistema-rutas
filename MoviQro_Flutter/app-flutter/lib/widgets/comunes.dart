@@ -21,7 +21,9 @@ class _RelojBuilderState extends State<RelojBuilder> {
   void initState() {
     super.initState();
     _t = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _ahora = DateTime.now().millisecondsSinceEpoch);
+      if (mounted) {
+        setState(() => _ahora = DateTime.now().millisecondsSinceEpoch);
+      }
     });
   }
 
@@ -46,13 +48,26 @@ class InsigniaDato extends StatelessWidget {
   Widget build(BuildContext context) {
     final (texto, fondo, color) = switch (tipo) {
       TipoDato.real => ('GPS real', Colores.exitoFondo, Colores.exito),
-      TipoDato.estimado => ('Estimado', Colores.cajaInfo, Colores.cajaInfoTexto),
-      TipoDato.demostracion => ('Demostración', Colores.alertaFondo, Colores.alerta),
+      TipoDato.estimado => (
+          'Estimado',
+          Colores.cajaInfo,
+          Colores.cajaInfoTexto
+        ),
+      TipoDato.demostracion => (
+          'Demostración',
+          Colores.alertaFondo,
+          Colores.alerta
+        ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(20), border: Border.all(color: color.withValues(alpha: 0.4))),
-      child: Text(texto, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+      decoration: BoxDecoration(
+          color: fondo,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.4))),
+      child: Text(texto,
+          style: TextStyle(
+              color: color, fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -72,9 +87,14 @@ class CajaInfo extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (titulo != null) Text(titulo!, style: const TextStyle(fontWeight: FontWeight.w700, color: Colores.texto)),
+          if (titulo != null)
+            Text(titulo!,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, color: Colores.texto)),
           if (titulo != null) const SizedBox(height: 4),
-          Text(texto, style: const TextStyle(color: Colores.cajaInfoTexto, fontSize: 12, height: 1.4)),
+          Text(texto,
+              style: const TextStyle(
+                  color: Colores.cajaInfoTexto, fontSize: 12, height: 1.4)),
         ]),
       );
 }
@@ -99,17 +119,22 @@ class EstadoCarga extends StatelessWidget {
 class EstadoError extends StatelessWidget {
   final String mensaje;
   final VoidCallback alReintentar;
-  const EstadoError({super.key, required this.mensaje, required this.alReintentar});
+  const EstadoError(
+      {super.key, required this.mensaje, required this.alReintentar});
 
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colores.errorFondo, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(
+            color: Colores.errorFondo, borderRadius: BorderRadius.circular(14)),
         child: Column(children: [
-          Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: Colores.error)),
+          Text(mensaje,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colores.error)),
           const SizedBox(height: 10),
-          OutlinedButton(onPressed: alReintentar, child: const Text('Reintentar')),
+          OutlinedButton(
+              onPressed: alReintentar, child: const Text('Reintentar')),
         ]),
       );
 }
@@ -123,9 +148,14 @@ class EstadoVacio extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: Colores.panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colores.linea)),
+        decoration: BoxDecoration(
+            color: Colores.panel,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colores.linea)),
         child: Column(children: [
-          Text(mensaje, textAlign: TextAlign.center, style: const TextStyle(color: Colores.atenuado)),
+          Text(mensaje,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colores.atenuado)),
           if (accion != null) ...[const SizedBox(height: 8), accion!],
         ]),
       );
@@ -137,7 +167,12 @@ class PantallaBase extends StatelessWidget {
   final List<Widget> hijos;
   final Future<void> Function()? alActualizar;
   final bool conVolver;
-  const PantallaBase({super.key, this.titulo, required this.hijos, this.alActualizar, this.conVolver = false});
+  const PantallaBase(
+      {super.key,
+      this.titulo,
+      required this.hijos,
+      this.alActualizar,
+      this.conVolver = false});
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +190,9 @@ class PantallaBase extends StatelessWidget {
               automaticallyImplyLeading: conVolver,
             ),
       body: SafeArea(
-        child: alActualizar == null ? lista : RefreshIndicator(onRefresh: alActualizar!, child: lista),
+        child: alActualizar == null
+            ? lista
+            : RefreshIndicator(onRefresh: alActualizar!, child: lista),
       ),
     );
   }

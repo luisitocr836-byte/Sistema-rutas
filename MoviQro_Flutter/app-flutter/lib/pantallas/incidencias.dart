@@ -31,23 +31,38 @@ class PantallaIncidencias extends StatelessWidget {
             Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: Colores.panel, border: Border.all(color: Colores.linea), borderRadius: BorderRadius.circular(14)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(i.tipoIncidencia.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colores.alerta))),
-                  if (i.fuenteDatos == FuenteDatos.demostracion) const InsigniaDato(TipoDato.demostracion),
-                ]),
-                const SizedBox(height: 6),
-                Text(i.descripcion),
-                const SizedBox(height: 6),
-                Text(
-                  [
-                    if (i.idRutaAfectada != null && porId[i.idRutaAfectada] != null) 'Ruta ${porId[i.idRutaAfectada]!.numeroRuta}',
-                    if (i.retrasoEstimadoMin != null) 'Retraso estimado: ${formatearMinutos(i.retrasoEstimadoMin!)}',
-                  ].join(' · '),
-                  style: const TextStyle(color: Colores.atenuado, fontSize: 12),
-                ),
-              ]),
+              decoration: BoxDecoration(
+                  color: Colores.panel,
+                  border: Border.all(color: Colores.linea),
+                  borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                          child: Text(i.tipoIncidencia.toUpperCase(),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: Colores.alerta))),
+                      if (i.fuenteDatos == FuenteDatos.demostracion)
+                        const InsigniaDato(TipoDato.demostracion),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(i.descripcion),
+                    const SizedBox(height: 6),
+                    Text(
+                      [
+                        if (i.idRutaAfectada != null &&
+                            porId[i.idRutaAfectada] != null)
+                          'Ruta ${porId[i.idRutaAfectada]!.numeroRuta}',
+                        if (i.retrasoEstimadoMin != null)
+                          'Retraso estimado: ${formatearMinutos(i.retrasoEstimadoMin!)}',
+                      ].join(' · '),
+                      style: const TextStyle(
+                          color: Colores.atenuado, fontSize: 12),
+                    ),
+                  ]),
             ),
       ],
     );

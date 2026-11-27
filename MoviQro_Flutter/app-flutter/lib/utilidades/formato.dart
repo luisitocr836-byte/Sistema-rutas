@@ -15,7 +15,8 @@ String formatearDistancia(double m) {
   return m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
 }
 
-String formatearKmh(double? v) => (v == null || !v.isFinite) ? 'Sin dato' : '${v.round()} km/h';
+String formatearKmh(double? v) =>
+    (v == null || !v.isFinite) ? 'Sin dato' : '${v.round()} km/h';
 
 int? segundosDesde(String? iso, int ahoraMs) {
   if (iso == null) return null;
@@ -38,9 +39,13 @@ enum EstadoUnidad { sinDatos, sinSenal, detenida, enMovimiento }
 EstadoUnidad estadoDeUnidad(Unidad? u, int ahoraMs) {
   if (u == null || !u.tienePosicion) return EstadoUnidad.sinDatos;
   final edad = segundosDesde(u.ultimaActualizacion, ahoraMs);
-  if (edad == null || edad > Parametros.edadMaximaPosicionS) return EstadoUnidad.sinSenal;
+  if (edad == null || edad > Parametros.edadMaximaPosicionS) {
+    return EstadoUnidad.sinSenal;
+  }
   final v = u.ultimaVelocidadKmh;
-  return (v != null && v < 2) ? EstadoUnidad.detenida : EstadoUnidad.enMovimiento;
+  return (v != null && v < 2)
+      ? EstadoUnidad.detenida
+      : EstadoUnidad.enMovimiento;
 }
 
 const Map<EstadoUnidad, String> textoEstadoUnidad = {
@@ -57,7 +62,13 @@ bool estimacionVigente(Estimacion? e, int ahoraMs) {
 }
 
 const _acentos = {
-  'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
+  'á': 'a',
+  'é': 'e',
+  'í': 'i',
+  'ó': 'o',
+  'ú': 'u',
+  'ü': 'u',
+  'ñ': 'n',
 };
 
 /// Minúsculas y sin acentos, para búsquedas tolerantes.
@@ -72,10 +83,13 @@ String normalizarTexto(String s) {
 /// Mensaje comprensible para el usuario a partir de un error técnico.
 String mensajeDeError(Object e) {
   final t = e.toString();
-  if (RegExp(r'network|socket|failed host|timeout|internet|connection', caseSensitive: false).hasMatch(t)) {
+  if (RegExp(r'network|socket|failed host|timeout|internet|connection',
+          caseSensitive: false)
+      .hasMatch(t)) {
     return 'No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.';
   }
-  if (RegExp(r'JWT|permission|denied|row-level|RLS', caseSensitive: false).hasMatch(t)) {
+  if (RegExp(r'JWT|permission|denied|row-level|RLS', caseSensitive: false)
+      .hasMatch(t)) {
     return 'No tienes permiso para realizar esta acción.';
   }
   return 'Ocurrió un problema inesperado. Inténtalo de nuevo en unos momentos.';

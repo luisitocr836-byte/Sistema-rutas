@@ -24,8 +24,3 @@ select r.id_ruta, 'congestion',
   from public.rutas r
  where r.numero_ruta = '38'
    and not exists (select 1 from public.incidencias_viales i where i.fuente_datos = 'demostracion' and i.tipo_incidencia = 'congestion');
-
--- Autorizar a un chofer/dispositivo REAL para transmitir (ejecutar manualmente, con el UUID de Auth):
---   insert into public.autorizaciones_transmision (id_unidad, auth_user_id)
---   select id_unidad, '00000000-0000-0000-0000-000000000000'::uuid  -- ← reemplazar por auth.users.id
---     from public.unidades where numero_economico = 'DEMO-R38-01';

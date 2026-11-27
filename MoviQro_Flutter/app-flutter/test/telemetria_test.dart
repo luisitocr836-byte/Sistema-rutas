@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moviqro/core/core.dart';
 
-LecturaGps _l(int t, {double lat = 20.38, double lon = -99.99, double? v = 20}) => LecturaGps(
+LecturaGps _l(int t,
+        {double lat = 20.38, double lon = -99.99, double? v = 20}) =>
+    LecturaGps(
       latitud: lat,
       longitud: lon,
       velocidadKmh: v,
@@ -22,7 +24,9 @@ void main() {
   });
 
   test('vaciar envía el lote y deja el buffer vacío', () async {
-    final b = BufferTelemetria()..agregar(_l(1))..agregar(_l(2));
+    final b = BufferTelemetria()
+      ..agregar(_l(1))
+      ..agregar(_l(2));
     var recibido = 0;
     final r = await b.vaciar((lote) async => recibido = lote.length);
     expect(r.enviadas, 2);
@@ -31,7 +35,9 @@ void main() {
   });
 
   test('si el envío falla las lecturas se conservan', () async {
-    final b = BufferTelemetria()..agregar(_l(1))..agregar(_l(2));
+    final b = BufferTelemetria()
+      ..agregar(_l(1))
+      ..agregar(_l(2));
     final r = await b.vaciar((lote) async => throw Exception('sin red'));
     expect(r.enviadas, 0);
     expect(r.error, isNotNull);
@@ -45,7 +51,8 @@ void main() {
     expect(f['origen_dato'], 'real');
     expect(f['fecha_hora'], '2023-11-14T22:13:20.000Z');
     expect(() => aFilaCoordenadasLog(0, _l(1)), throwsArgumentError);
-    expect(() => aFilaCoordenadasLog(1, _l(1, lat: 0, lon: 0)), throwsArgumentError);
+    expect(() => aFilaCoordenadasLog(1, _l(1, lat: 0, lon: 0)),
+        throwsArgumentError);
     expect(() => aFilaCoordenadasLog(1, _l(1, v: 500)), throwsArgumentError);
   });
 

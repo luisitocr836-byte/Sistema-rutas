@@ -10,7 +10,11 @@ void main() {
   });
 
   test('MAE con observaciones válidas (ejemplo numérico)', () {
-    final r = calcularMae(const [ObservacionEta(5, 4), ObservacionEta(3, 4), ObservacionEta(10, 8)]);
+    final r = calcularMae(const [
+      ObservacionEta(5, 4),
+      ObservacionEta(3, 4),
+      ObservacionEta(10, 8)
+    ]);
     expect(r.n, 3);
     expect(r.descartadas, 0);
     expect(r.maeMin, closeTo((1 + 1 + 2) / 3, 1e-9));

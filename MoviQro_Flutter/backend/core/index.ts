@@ -5,6 +5,5 @@ export * from './siguienteParada';
 export * from './mae';
 export * from './proveedores';
 export * from './eta';
-export * from './simulacion';
 export * from './geojson';
 export * from './telemetria';

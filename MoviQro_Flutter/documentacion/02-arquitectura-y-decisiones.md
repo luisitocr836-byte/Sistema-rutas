@@ -23,7 +23,7 @@ lectura válida más reciente → descartar inválida/antigua (>60 s) → siguie
 | ETA en worker de servidor | Protege claves, centraliza registro para validar | Requiere un proceso en ejecución |
 | Núcleo duplicado (Dart + TS) | La app no puede ejecutar TS y el worker no puede ejecutar Dart sin SDK | **Riesgo de divergencia**: cualquier cambio de lógica debe hacerse en ambos y probarse en ambos |
 | Segundo plano con servicio en primer plano de `geolocator` | Evita código nativo propio | No verificado en dispositivo |
-| Tabla extra `autorizaciones_transmision` | Autorizar conductores sin secretos en `unidades` | 6 tablas pedidas + 1 de apoyo |
+| Tabla `conductores` | Vincular usuario Auth, unidad, identidad y rol GPS; solo el conductor principal transmite | La RPC valida el perfil activo y la ruta operativa; `autorizaciones_transmision` queda solo por compatibilidad |
 | Columnas extra (`origen_dato`, `fuente_datos`, `fuente_calculo`, `latencia_transmision_ms`) | Trazabilidad real/simulado/demo | Filtros en MAE y en la interfaz |
 | GeoJSON como fuente única | Genera semilla SQL, datos locales Dart y TS | `npm run datos:generar` |
 | `error_porcentual` (no `porcentaje_de_error`) | Coincide con el ER del Avance 2 | Nombre unificado |

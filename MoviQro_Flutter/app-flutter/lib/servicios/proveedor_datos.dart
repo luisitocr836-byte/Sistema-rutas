@@ -16,6 +16,7 @@ abstract class ProveedorDatos {
 
   /// Última estimación por unidad (puede no haber ninguna).
   Future<List<Estimacion>> ultimasEstimaciones();
-  Cancelar suscribirUnidades(void Function(Unidad) alCambiar, {void Function(EstadoRealtime)? alEstado});
+  Cancelar suscribirUnidades(void Function(Unidad) alCambiar,
+      {void Function(EstadoRealtime)? alEstado});
   Cancelar suscribirEstimaciones(void Function(Estimacion) alLlegar);
 }

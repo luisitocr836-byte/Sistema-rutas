@@ -15,7 +15,8 @@ class PantallaFavoritos extends StatelessWidget {
   Widget build(BuildContext context) {
     final datos = context.watch<DatosModelo>();
     final fav = context.watch<Favoritos>();
-    final lista = datos.rutas.where((r) => fav.esFavorita(r.ruta.numeroRuta)).toList();
+    final lista =
+        datos.rutas.where((r) => fav.esFavorita(r.ruta.numeroRuta)).toList();
 
     return PantallaBase(
       titulo: 'Favoritos',
@@ -28,7 +29,8 @@ class PantallaFavoritos extends StatelessWidget {
         else if (lista.isEmpty)
           EstadoVacio(
             'Aún no tienes rutas favoritas. Explora las rutas y toca ☆ para guardar una.',
-            accion: TextButton(onPressed: irARutas, child: const Text('Explorar rutas →')),
+            accion: TextButton(
+                onPressed: irARutas, child: const Text('Explorar rutas →')),
           )
         else
           for (final r in lista)
@@ -36,7 +38,10 @@ class PantallaFavoritos extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: TarjetaRuta(
                 ruta: r.ruta,
-                alAbrir: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaDetalleRuta(numeroRuta: r.ruta.numeroRuta))),
+                alAbrir: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => PantallaDetalleRuta(
+                            numeroRuta: r.ruta.numeroRuta))),
               ),
             ),
       ],

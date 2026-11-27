@@ -12,8 +12,8 @@ export interface Coordenada {
   longitud: number;
 }
 
-/** Procedencia del dato. Permite diferenciar datos reales, estimados y simulados. */
-export type OrigenDato = 'real' | 'simulado';
+export type OrigenDato = 'real' | 'simulado' | 'desconocido';
+
 
 /** Procedencia de la geometría/catálogo (rutas, paradas, unidades). */
 export type FuenteDatos = 'oficial' | 'levantamiento_equipo' | 'demostracion';

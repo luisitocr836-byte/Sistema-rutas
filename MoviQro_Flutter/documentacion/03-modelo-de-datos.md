@@ -12,7 +12,7 @@ Archivos: `backend-sql/migrations/001…004`, `policies/010_rls.sql`, `seeds/`. 
 | `coordenadas_log` | Telemetría; `origen_dato` (real/simulado); latencia calculada por trigger |
 | `estimaciones_eta` | ETA calculado, fuente, tiempo real observado, error absoluto y porcentual |
 | `incidencias_viales` | Incidencias con ubicación y vigencia |
-| `autorizaciones_transmision` | (apoyo) usuario Auth ↔ unidad autorizada |
+| `conductores` | Perfil del usuario Auth, unidad asignada, nombre, rol GPS y estado activo |
 
 ## Funciones
 

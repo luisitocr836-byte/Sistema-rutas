@@ -2,7 +2,7 @@
   "name": "moviqro-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Worker ETA, importación de GeoJSON, generador de semillas y pruebas de MoviQro",
+  "description": "Worker ETA, importaci\u00f3n de GeoJSON, generador de semillas y pruebas de MoviQro",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || ^24.3.0"
@@ -14,8 +14,7 @@
     "datos:generar": "tsx scripts/generar-derivados.ts",
     "datos:importar": "tsx scripts/importar-geojson.ts",
     "validacion:mae": "tsx scripts/reporte-mae.ts",
-    "sql:probar": "bash tests/sql/ejecutar_pruebas_sql.sh",
-    "simulador": "tsx scripts/simular.ts"
+    "sql:probar": "bash tests/sql/ejecutar_pruebas_sql.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

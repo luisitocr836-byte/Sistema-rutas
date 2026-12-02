@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/tema.dart';
-import '../core/core.dart';
 import '../estado/datos_modelo.dart';
 import '../servicios/favoritos.dart';
-import '../servicios/proveedor_datos.dart';
 import '../widgets/comunes.dart';
 import '../widgets/tarjeta_ruta.dart';
 import 'detalle_ruta.dart';
@@ -36,9 +34,6 @@ class _PantallaInicioState extends State<PantallaInicio> {
     final fav = context.watch<Favoritos>();
     final favoritas =
         datos.rutas.where((r) => fav.esFavorita(r.ruta.numeroRuta)).toList();
-    final hayDemo = datos.modo == ModoDatos.local ||
-        datos.rutas.any((r) => r.ruta.fuenteDatos == FuenteDatos.demostracion);
-
     return PantallaBase(
       alActualizar: datos.recargar,
       hijos: [
@@ -164,8 +159,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
         CajaInfo(
           titulo: 'Planifica tu viaje',
           texto:
-              'Consulta los puntos de paso de cada ruta y la ubicación de las unidades cuando estén disponibles.'
-              '${hayDemo ? ' Los recorridos y posiciones etiquetados como "Demostración" son ilustrativos y deben verificarse con información oficial antes de viajar.' : ''}',
+              'Consulta los puntos de paso de cada ruta y la ubicación de las unidades cuando estén disponibles. Se requiere conexión a internet para consultar los datos de Supabase.',
         ),
         const SizedBox(height: 12),
         _Atajo(

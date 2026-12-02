@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moviqro/core/core.dart';
-import 'package:moviqro/datos/rutas_locales.dart';
+
+import 'fixtures/ruta_prueba.dart';
 
 void main() {
-  final r = rutasLocales.first;
+  final r = rutaPrueba;
   final trazado = r.ruta.trazado;
   final paradas = r.paradas;
   double pos(Parada p) => proyectarEnRuta(trazado, p).distanciaAlolargoM;

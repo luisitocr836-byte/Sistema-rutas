@@ -1,7 +1,3 @@
-# 01 · Análisis de requisitos
-
-Fuente: especificación del encargo, Avance 1 (PDF), Avance 2 (DOCX) y prototipo HTML. Estado: **implementado** salvo lo marcado como pendiente/no verificado (ver `05-limitaciones-y-verificacion.md`).
-
 ## Requisitos funcionales
 
 | ID | Requisito | Implementación (`app-flutter/lib/`) |
@@ -25,10 +21,9 @@ Fuente: especificación del encargo, Avance 1 (PDF), Avance 2 (DOCX) y prototipo
 - **Seguridad**: sin credenciales en el código; `service_role` solo en servidor; RLS en todas las tablas.
 - **Integridad espacial**: SRID 4326, orden (lon, lat), índices GiST.
 - **Honestidad de datos**: sin ETA aleatorio; sin datos simulados presentados como reales; estados explícitos cuando faltan datos.
-- **Reproducibilidad**: migraciones ordenadas e idempotentes; semillas identificadas como demostrativas.
 - **Pruebas**: automatizadas para el núcleo (Dart y TypeScript), servicios y SQL.
 - **Plataforma**: Android (Android Studio, Flutter, Kotlin para la capa nativa).
 
 ## Fuera de alcance / no justificado por los documentos
 
-Tráfico en vivo con OSRM, predicción histórica, notificaciones push, iOS, pagos, cuentas de ciudadanos.
+Tráfico en vivo con OSRM, predicción histórica, notificaciones push, iOS.

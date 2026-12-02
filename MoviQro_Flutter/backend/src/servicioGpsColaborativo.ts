@@ -3,6 +3,7 @@ import {
   calcularEta,
   fusionarGpsColaborativo,
   seleccionarSiguienteParada,
+  type RecorridoDireccional,
   type LecturaGps,
   type ProveedorRuteo,
 } from '../core';
@@ -36,11 +37,21 @@ export class ServicioGpsColaborativo {
       throw new Error('RPC colaborativa devolvió una unidad principal distinta.');
     }
 
-    const datosRuta = await this.repo.obtenerRutaConParadas(principal.idRuta);
-    if (!datosRuta ||
-        datosRuta.ruta.idRuta !== principal.idRuta ||
-        !datosRuta.ruta.activa) {
-      this.log(`[gps-colaborativo unidad ${idUnidad}] ruta no disponible; se conserva GPS principal.`);
+    const estadoRecorrido = await this.repo.obtenerEstadoRecorrido(idUnidad);
+    if (!estadoRecorrido ||
+        estadoRecorrido.idRuta !== principal.idRuta ||
+        estadoRecorrido.estado === 'indeterminado' ||
+        (estadoRecorrido.estado !== 'ida' && estadoRecorrido.estado !== 'vuelta') ||
+        estadoRecorrido.idRecorrido === null) {
+      this.log(`[gps-colaborativo unidad ${idUnidad}] sentido no confirmado; se conserva GPS principal.`);
+      return;
+    }
+    const recorridos = await this.repo.obtenerRecorridosDireccionales(principal.idRuta);
+    const recorrido = recorridos.find((r) =>
+      r.idRecorrido === estadoRecorrido.idRecorrido &&
+      r.sentido === estadoRecorrido.sentido);
+    if (!recorrido) {
+      this.log(`[gps-colaborativo unidad ${idUnidad}] trazado direccional no disponible; se conserva GPS principal.`);
       return;
     }
 
@@ -49,7 +60,7 @@ export class ServicioGpsColaborativo {
       principal,
       observaciones: lote.observaciones,
       ahoraMs,
-      trazado: datosRuta.ruta.trazado,
+      trazado: recorrido.trazado,
       anterior: lote.anterior,
     });
     if (!resultado.posicion || resultado.estado === 'principal_invalido') {
@@ -87,18 +98,18 @@ export class ServicioGpsColaborativo {
       );
     }
 
-    await this.evaluarEta(principal, resultado.posicion, idPosicion, datosRuta);
+    await this.evaluarEta(principal, resultado.posicion, idPosicion, recorrido);
   }
 
   private async evaluarEta(
     principal: NonNullable<Awaited<ReturnType<RepositorioGpsColaborativo['obtenerLoteGpsColaborativo']>>['principal']>,
     consolidada: NonNullable<ReturnType<typeof fusionarGpsColaborativo>['posicion']>,
     idPosicion: number,
-    datosRuta: NonNullable<Awaited<ReturnType<RepositorioEta['obtenerRutaConParadas']>>>,
+    recorrido: RecorridoDireccional,
   ): Promise<void> {
     const candidata = seleccionarSiguienteParada(
-      datosRuta.ruta.trazado,
-      datosRuta.paradas,
+      recorrido.trazado,
+      recorrido.paradas,
       principal,
     );
     if (!candidata) return;
@@ -126,8 +137,8 @@ export class ServicioGpsColaborativo {
     const [etaPrincipal, etaConsolidada] = await Promise.all([
       calcularEta({
         lecturas: principalLecturas,
-        trazado: datosRuta.ruta.trazado,
-        paradas: datosRuta.paradas,
+        trazado: recorrido.trazado,
+        paradas: recorrido.paradas,
         idParadaObjetivo: candidata.parada.idParada,
         proveedor: this.opciones.proveedor,
         ahoraMs,
@@ -135,8 +146,8 @@ export class ServicioGpsColaborativo {
       }),
       calcularEta({
         lecturas: colaborativaLecturas,
-        trazado: datosRuta.ruta.trazado,
-        paradas: datosRuta.paradas,
+        trazado: recorrido.trazado,
+        paradas: recorrido.paradas,
         idParadaObjetivo: candidata.parada.idParada,
         proveedor: this.opciones.proveedor,
         ahoraMs,

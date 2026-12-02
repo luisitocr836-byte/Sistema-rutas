@@ -17,6 +17,7 @@ class DatosModelo extends ChangeNotifier {
   /// Mensaje comprensible si la carga falló; null si todo bien.
   String? error;
   final Map<int, Unidad> unidades = {};
+  final Map<int, EstadoRecorrido> estadosRecorrido = {};
 
   /// Última estimación recibida por id de unidad.
   final Map<int, Estimacion> estimaciones = {};
@@ -28,10 +29,9 @@ class DatosModelo extends ChangeNotifier {
 
   Cancelar? _cancelarUnidades;
   Cancelar? _cancelarEstimaciones;
+  Cancelar? _cancelarEstadosRecorrido;
   bool _destruido = false;
   Timer? _vigencia;
-
-  ModoDatos get modo => _p.modo;
 
   Future<void> iniciar() async {
     await recargar();
@@ -71,6 +71,10 @@ class DatosModelo extends ChangeNotifier {
           e.idUnidad, () => {})[e.idParadaObjetivo] = e;
       _avisar();
     });
+    _cancelarEstadosRecorrido = _p.suscribirEstadoRecorridos((estado) {
+      estadosRecorrido[estado.idUnidad] = estado;
+      _avisar();
+    });
   }
 
   Future<void> recargar() async {
@@ -83,6 +87,7 @@ class DatosModelo extends ChangeNotifier {
         _p.listarUnidades(),
         _p.listarIncidencias(),
         _p.ultimasEstimaciones(),
+        _p.listarEstadosRecorrido(),
       ]);
       rutas = r[0] as List<RutaConParadas>;
       unidades
@@ -96,6 +101,10 @@ class DatosModelo extends ChangeNotifier {
       estimacionesPorUnidad
         ..clear()
         ..addAll(_porUnidadYParada(r[3] as List<Estimacion>));
+      estadosRecorrido
+        ..clear()
+        ..addEntries((r[4] as List<EstadoRecorrido>)
+            .map((estado) => MapEntry(estado.idUnidad, estado)));
     } catch (e) {
       error = mensajeDeError(e);
     } finally {
@@ -114,29 +123,64 @@ class DatosModelo extends ChangeNotifier {
   Estimacion? estimacionParaParada(int idUnidad, int idParada) =>
       estimacionesPorUnidad[idUnidad]?[idParada];
 
+  EstadoRecorrido? estadoActualRecorrido(int idUnidad, int idRuta) {
+    final estado = estadosRecorrido[idUnidad];
+    if (estado == null || estado.idRuta != idRuta) return null;
+    return estado;
+  }
+
+  Recorrido? recorridoActivo(int idUnidad, RutaConParadas ruta) {
+    final estado = estadoActualRecorrido(idUnidad, ruta.ruta.idRuta);
+    if (estado == null || estado.indeterminado || estado.idRecorrido == null) {
+      return null;
+    }
+    for (final recorrido in ruta.recorridos) {
+      if (recorrido.idRecorrido == estado.idRecorrido &&
+          recorrido.sentido == estado.sentido) {
+        return recorrido;
+      }
+    }
+    return null;
+  }
+
+  Estimacion? estimacionActual(int idUnidad, int idParada) {
+    final estado = estadosRecorrido[idUnidad];
+    if (estado == null ||
+        estado.indeterminado ||
+        estado.idRecorrido == null ||
+        estado.idCicloOperativo == null ||
+        (estado.estado != 'ida' && estado.estado != 'vuelta')) {
+      return null;
+    }
+    final estimacion = estimacionesPorUnidad[idUnidad]?[idParada];
+    if (estimacion == null ||
+        estimacion.idRuta != estado.idRuta ||
+        estimacion.idRecorrido != estado.idRecorrido ||
+        estimacion.idCicloOperativo != estado.idCicloOperativo) {
+      return null;
+    }
+    return estimacion;
+  }
+
   Estimacion? estimacionSiguiente(int idUnidad, RutaConParadas ruta) {
     final unidad = unidades[idUnidad];
-    final estimacionesRuta = estimacionesPorUnidad[idUnidad];
+    final recorrido = recorridoActivo(idUnidad, ruta);
+    final estado = estadoActualRecorrido(idUnidad, ruta.ruta.idRuta);
     if (unidad == null ||
         unidad.idRuta != ruta.ruta.idRuta ||
         !unidad.tienePosicion ||
-        estimacionesRuta == null) {
+        recorrido == null ||
+        estado == null ||
+        (estado.estado != 'ida' && estado.estado != 'vuelta')) {
       return null;
     }
     final siguiente = seleccionarSiguienteParada(
-      ruta.ruta.trazado,
-      ruta.paradas,
+      recorrido.trazado,
+      recorrido.paradas,
       Coordenada(unidad.ultimaLatitud!, unidad.ultimaLongitud!),
     );
     if (siguiente == null) return null;
-    final pendientes = ruta.paradas
-        .where((parada) =>
-            parada.ordenSecuencia >= siguiente.parada.ordenSecuencia &&
-            estimacionesRuta.containsKey(parada.idParada))
-        .toList()
-      ..sort((a, b) => a.ordenSecuencia.compareTo(b.ordenSecuencia));
-    if (pendientes.isEmpty) return null;
-    return estimacionesRuta[pendientes.first.idParada];
+    return estimacionActual(idUnidad, siguiente.parada.idParada);
   }
 
   /// Primera unidad asignada a la ruta (o null).
@@ -175,6 +219,7 @@ class DatosModelo extends ChangeNotifier {
     _vigencia?.cancel();
     _cancelarUnidades?.call();
     _cancelarEstimaciones?.call();
+    _cancelarEstadosRecorrido?.call();
     super.dispose();
   }
 }

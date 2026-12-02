@@ -1,4 +1,3 @@
-import { RUTAS_LOCALES } from '../core/rutasLocales';
 import {
   puntoAlolargoDeRuta,
   longitudPolilineaM,
@@ -11,13 +10,39 @@ import {
   type Unidad,
 } from '../core';
 
-/** Ruta 38 demostrativa (generada desde datos-espaciales/ruta_38.geojson). */
-export const RUTA_38 = RUTAS_LOCALES.find((r) => r.ruta.numeroRuta === '38')!;
-export const RUTA: Ruta = RUTA_38.ruta;
-export const PARADAS: Parada[] = RUTA_38.paradas.map((p) => ({ ...p }));
+/** Geometría sencilla usada únicamente por las pruebas del núcleo ETA. */
+export const RUTA: Ruta = {
+  idRuta: 999,
+  numeroRuta: 'PRUEBA',
+  nombre: 'Ruta de prueba',
+  origen: 'Inicio',
+  destino: 'Fin',
+  distanciaKm: 4.2,
+  colorHex: null,
+  horarioInicio: null,
+  horarioFin: null,
+  frecuenciaPromedioMin: null,
+  activa: true,
+  fuenteDatos: 'levantamiento_equipo',
+  trazado: [
+    { latitud: 20.38, longitud: -100.00 },
+    { latitud: 20.38, longitud: -99.99 },
+    { latitud: 20.38, longitud: -99.98 },
+    { latitud: 20.38, longitud: -99.97 },
+    { latitud: 20.38, longitud: -99.96 },
+  ],
+};
+export const PARADAS: Parada[] = RUTA.trazado.map((p, i) => ({
+  ...p,
+  idParada: i + 1,
+  idRuta: RUTA.idRuta,
+  nombre: `Parada ${i + 1}`,
+  ordenSecuencia: i + 1,
+}));
 export const LARGO_RUTA_M = longitudPolilineaM(RUTA.trazado);
 
 export const AHORA = 1_800_000_000_000; // instante fijo para pruebas deterministas
+let siguienteIdLectura = 0;
 
 /** Punto situado a `m` metros del inicio de la ruta. */
 export const enRuta = (m: number): Coordenada => puntoAlolargoDeRuta(RUTA.trazado, m);
@@ -25,6 +50,7 @@ export const enRuta = (m: number): Coordenada => puntoAlolargoDeRuta(RUTA.trazad
 export function lectura(m: number, extra: Partial<LecturaGps> = {}): LecturaGps {
   const p = enRuta(m);
   return {
+    idLectura: ++siguienteIdLectura,
     latitud: p.latitud,
     longitud: p.longitud,
     velocidadKmh: 20,
@@ -62,7 +88,7 @@ export const proveedorQueFalla: ProveedorRuteo = {
 export const unidadBase: Unidad = {
   idUnidad: 1,
   idRuta: RUTA.idRuta,
-  numeroEconomico: 'DEMO-R38-01',
+  numeroEconomico: 'PRUEBA-RUTA-01',
   estadoOperativo: 'activa',
   ultimaLatitud: null,
   ultimaLongitud: null,

@@ -9,6 +9,24 @@ import '../utilidades/formato.dart';
 
 LatLng _ll(Coordenada c) => LatLng(c.latitud, c.longitud);
 
+List<Coordenada> _lineaDeAvance(List<Coordenada> trazado, double progresoM) {
+  if (trazado.length < 2 || progresoM <= 0) return const [];
+  final resultado = <Coordenada>[trazado.first];
+  var acumulado = 0.0;
+  for (var i = 1; i < trazado.length; i++) {
+    final anterior = trazado[i - 1];
+    final siguiente = trazado[i];
+    final largo = distanciaHaversineM(anterior, siguiente);
+    if (acumulado + largo >= progresoM) {
+      resultado.add(puntoAlolargoDeRuta(trazado, progresoM));
+      break;
+    }
+    resultado.add(siguiente);
+    acumulado += largo;
+  }
+  return resultado;
+}
+
 /// Mapa nativo (Google Maps) con polilíneas de ruta, marcadores de paradas y de unidades.
 /// Las unidades simuladas se muestran en naranja y con la etiqueta "Demostración".
 class MapaRuta extends StatefulWidget {
@@ -17,6 +35,10 @@ class MapaRuta extends StatefulWidget {
   final double? altura;
   final int? idParadaObjetivo;
   final Coordenada? miUbicacion;
+  final Map<int, Recorrido> recorridosActivos;
+  final Map<int, EstadoRecorrido> estadosRecorrido;
+  final Map<int, Estimacion> etasPorParada;
+  final bool mostrarSoloRecorridosActivos;
 
   /// Cambiar este valor fuerza a recentrar la cámara (p. ej. al pulsar "Mi ubicación").
   final int versionCamara;
@@ -28,6 +50,10 @@ class MapaRuta extends StatefulWidget {
     this.altura = 260,
     this.idParadaObjetivo,
     this.miUbicacion,
+    this.recorridosActivos = const {},
+    this.estadosRecorrido = const {},
+    this.etasPorParada = const {},
+    this.mostrarSoloRecorridosActivos = false,
     this.versionCamara = 0,
   });
 
@@ -43,8 +69,14 @@ class _MapaRutaState extends State<MapaRuta> {
   @override
   void didUpdateWidget(covariant MapaRuta old) {
     super.didUpdateWidget(old);
-    final ids = widget.rutas.map((r) => r.ruta.idRuta).join(',');
-    final idsAntes = old.rutas.map((r) => r.ruta.idRuta).join(',');
+    final ids = widget.rutas
+        .map((r) =>
+            '${r.ruta.idRuta}:${widget.recorridosActivos[r.ruta.idRuta]?.idRecorrido ?? ''}')
+        .join(',');
+    final idsAntes = old.rutas
+        .map((r) =>
+            '${r.ruta.idRuta}:${old.recorridosActivos[r.ruta.idRuta]?.idRecorrido ?? ''}')
+        .join(',');
     if (ids != idsAntes) _ajustar();
     if (widget.versionCamara != old.versionCamara &&
         widget.miUbicacion != null) {
@@ -60,7 +92,13 @@ class _MapaRutaState extends State<MapaRuta> {
   }
 
   Future<void> _ajustar() async {
-    final puntos = [for (final r in widget.rutas) ...r.ruta.trazado];
+    final puntos = [
+      for (final r in widget.rutas)
+        if (widget.recorridosActivos[r.ruta.idRuta] case final recorrido?)
+          ...recorrido.trazado
+        else if (!widget.mostrarSoloRecorridosActivos)
+          ...r.ruta.trazado,
+    ];
     final c = _ctrl;
     if (c == null || puntos.isEmpty) return;
     var minLat = puntos.first.latitud,
@@ -97,16 +135,23 @@ class _MapaRutaState extends State<MapaRuta> {
   Widget build(BuildContext context) {
     final polilineas = <Polyline>{};
     final marcadores = <Marker>{};
+    final trazadosPorRuta = <int, List<Coordenada>>{};
     final idsRutas = widget.rutas.map((r) => r.ruta.idRuta).toSet();
 
     for (final rp in widget.rutas) {
+      final recorrido = widget.recorridosActivos[rp.ruta.idRuta];
+      if (widget.mostrarSoloRecorridosActivos && recorrido == null) continue;
+      final trazado = recorrido?.trazado ?? rp.ruta.trazado;
+      final paradas = recorrido?.paradas ?? rp.paradas;
+      trazadosPorRuta[rp.ruta.idRuta] = trazado;
       polilineas.add(Polyline(
-        polylineId: PolylineId('ruta_${rp.ruta.idRuta}'),
-        points: rp.ruta.trazado.map(_ll).toList(),
+        polylineId: PolylineId(
+            'ruta_${rp.ruta.idRuta}_${recorrido?.idRecorrido ?? 'comercial'}'),
+        points: trazado.map(_ll).toList(),
         color: colorDeHex(rp.ruta.colorHex),
         width: 5,
       ));
-      for (final p in rp.paradas) {
+      for (final p in paradas) {
         marcadores.add(Marker(
           markerId: MarkerId('parada_${p.idParada}'),
           position: _ll(p),
@@ -117,7 +162,11 @@ class _MapaRutaState extends State<MapaRuta> {
           ),
           infoWindow: InfoWindow(
               title: '${p.ordenSecuencia}. ${p.nombre}',
-              snippet: p.referenciaVial),
+              snippet: [
+                if (p.referenciaVial != null) p.referenciaVial!,
+                if (widget.etasPorParada[p.idParada] case final eta?)
+                  'ETA ${formatearMinutos(eta.etaEstimadoMin)}',
+              ].join(' · ')),
         ));
       }
     }
@@ -130,6 +179,27 @@ class _MapaRutaState extends State<MapaRuta> {
       }
       final simulada = u.ultimoOrigenDato == OrigenDato.simulado;
       final estado = estadoDeUnidad(u, ahora);
+      final estadoRecorrido = widget.estadosRecorrido[u.idUnidad];
+      final recorrido =
+          u.idRuta == null ? null : widget.recorridosActivos[u.idRuta!];
+      final trazado = u.idRuta == null ? null : trazadosPorRuta[u.idRuta!];
+      if (estadoRecorrido != null &&
+          recorrido != null &&
+          estadoRecorrido.idRecorrido == recorrido.idRecorrido &&
+          estadoRecorrido.progresoM != null &&
+          trazado != null) {
+        final avance = _lineaDeAvance(trazado, estadoRecorrido.progresoM!);
+        if (avance.length > 1) {
+          polilineas.add(Polyline(
+            polylineId: PolylineId(
+                'avance_${u.idUnidad}_${estadoRecorrido.idCicloOperativo ?? 'sin-ciclo'}'),
+            points: avance.map(_ll).toList(),
+            color: Colors.red,
+            width: 6,
+            zIndex: 2,
+          ));
+        }
+      }
       marcadores.add(Marker(
         markerId: MarkerId('unidad_${u.idUnidad}'),
         position: LatLng(u.ultimaLatitud!, u.ultimaLongitud!),
@@ -137,8 +207,9 @@ class _MapaRutaState extends State<MapaRuta> {
             simulada ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueGreen),
         infoWindow: InfoWindow(
           title: '${u.numeroEconomico}${simulada ? ' · Demostración' : ''}',
-          snippet:
-              '${textoEstadoUnidad[estado]} · ${formatearKmh(u.ultimaVelocidadKmh)}',
+          snippet: estadoRecorrido == null || estadoRecorrido.indeterminado
+              ? '${textoEstadoUnidad[estado]} · sentido por determinar'
+              : '${textoEstadoUnidad[estado]} · ${estadoRecorrido.sentido}',
         ),
       ));
     }

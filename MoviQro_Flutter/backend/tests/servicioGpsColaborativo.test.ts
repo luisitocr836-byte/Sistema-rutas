@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_ETA_POR_DEFECTO,
+  type EstadoRecorridoOperativo,
   type LecturaGps,
   type LoteGpsColaborativo,
   type ObservacionEta,
   type Parada,
   type PosicionGpsPrincipal,
+  type RecorridoDireccional,
   type ResultadoFusionGps,
   type Ruta,
   type Unidad,
@@ -34,6 +36,15 @@ const parada: Parada = {
   ordenSecuencia: 1,
   latitud: 20.009,
   longitud: -100,
+};
+const recorrido: RecorridoDireccional = {
+  idRecorrido: 'recorrido-ida',
+  idRuta: 7,
+  sentido: 'ida',
+  terminalOrigen: ruta.trazado[0],
+  terminalDestino: ruta.trazado[ruta.trazado.length - 1],
+  trazado: ruta.trazado,
+  paradas: [parada],
 };
 
 function principal(extra: Partial<PosicionGpsPrincipal> = {}): PosicionGpsPrincipal {
@@ -89,6 +100,21 @@ class RepoMemoria implements RepositorioGpsColaborativo, RepositorioEta {
   };
   guardadas: Array<{ resultado: ResultadoFusionGps; firma: string }> = [];
   eta: unknown[] = [];
+  estado: EstadoRecorridoOperativo = {
+    idUnidad: 3,
+    idRuta: 7,
+    idRecorrido: recorrido.idRecorrido,
+    sentido: 'ida',
+    estado: 'ida',
+    idCiclo: '00000000-0000-0000-0000-000000000001',
+    progresoM: 0,
+    ultimaLecturaId: 104,
+    actualizadoEn: new Date(ahoraMs).toISOString(),
+    estadoConfirmado: 'ida',
+    lecturasCompatibles: 0,
+    lecturasTerminales: 0,
+    lecturasSalida: 0,
+  };
 
   async obtenerLoteGpsColaborativo(): Promise<LoteGpsColaborativo> {
     return this.lote;
@@ -107,6 +133,10 @@ class RepoMemoria implements RepositorioGpsColaborativo, RepositorioEta {
   }
   async obtenerUnidad(): Promise<Unidad | null> { return null; }
   async obtenerRutaConParadas() { return { ruta, paradas: [parada] }; }
+  async obtenerRecorridosDireccionales() { return [recorrido]; }
+  async obtenerEstadoRecorrido(): Promise<EstadoRecorridoOperativo | null> { return this.estado; }
+  async guardarEstadoRecorrido(_estado: EstadoRecorridoOperativo) { return true; }
+  async listarUnidadesActivas() { return []; }
   async obtenerLecturasRecientes(): Promise<LecturaGps[]> { return []; }
   async guardarEstimacion(_e: NuevaEstimacion) {}
   async obtenerObservaciones(): Promise<ObservacionEta[]> { return []; }

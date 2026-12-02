@@ -1,9 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import {
   calcularEtasParadas,
   distanciaHaversineM,
+  actualizarRecorrido,
+  CONFIG_DETECCION_TERMINALES,
   type ConfigEta,
+  type ConfigDeteccionTerminales,
   type Parada,
   type ProveedorRuteo,
+  type RecorridoDireccional,
   type ResultadoEta,
   type Ruta,
 } from '../core';
@@ -12,6 +17,7 @@ import type { RepositorioEta } from './repositorio';
 export interface OpcionesServicioEta {
   proveedor: ProveedorRuteo | null;
   config: ConfigEta;
+  configRecorrido?: ConfigDeteccionTerminales;
   intervaloMinimoS: number;
   lecturasParaSuavizado: number;
   /** Reloj inyectable (pruebas). */
@@ -28,6 +34,9 @@ export type EstadoProcesamiento =
   | 'unidad_sin_ruta'
   | 'ruta_no_encontrada'
   | 'ruta_inactiva'
+  | 'sentido_indeterminado'
+  | 'estado_desactualizado'
+  | 'espera_terminal'
   | 'sin_eta'
   | 'ya_en_parada';
 
@@ -44,8 +53,9 @@ export interface ResultadoProcesamiento {
  *   última coordenada → ruta asignada → paradas pendientes → distancia vial → ETA → guardar estimaciones.
  */
 export class ServicioEta {
-  private readonly ultimoCalculo = new Map<number, number>();
+  private readonly ultimoCalculo = new Map<string, number>();
   private readonly cacheRutas = new Map<number, { ruta: Ruta; paradas: Parada[]; expira: number }>();
+  private readonly cacheRecorridos = new Map<number, { recorridos: RecorridoDireccional[]; expira: number }>();
   private readonly ahora: () => Date;
   private readonly log: (m: string) => void;
 
@@ -68,6 +78,15 @@ export class ServicioEta {
     return entrada;
   }
 
+  private async recorridosDeRuta(idRuta: number): Promise<RecorridoDireccional[]> {
+    const ahoraMs = this.ahora().getTime();
+    const cache = this.cacheRecorridos.get(idRuta);
+    if (cache && cache.expira > ahoraMs) return cache.recorridos;
+    const recorridos = await this.repo.obtenerRecorridosDireccionales(idRuta);
+    this.cacheRecorridos.set(idRuta, { recorridos, expira: ahoraMs + 5 * 60_000 });
+    return recorridos;
+  }
+
   async procesarUnidad(idUnidad: number): Promise<ResultadoProcesamiento> {
     const ahora = this.ahora();
     const ahoraMs = ahora.getTime();
@@ -85,6 +104,15 @@ export class ServicioEta {
     if (!datosRuta.ruta.activa) {
       return { estado: 'ruta_inactiva', detalle: `La ruta ${unidad.idRuta} está inactiva.`, llegadasRegistradas: 0 };
     }
+    const recorridos = await this.recorridosDeRuta(unidad.idRuta);
+    if (!recorridos.some((r) => r.sentido === 'ida') ||
+        !recorridos.some((r) => r.sentido === 'vuelta')) {
+      return {
+        estado: 'sentido_indeterminado',
+        detalle: `La ruta ${unidad.idRuta} no tiene trazados y paradas configurados para ambos sentidos.`,
+        llegadasRegistradas: 0,
+      };
+    }
 
     const lecturas = await this.repo.obtenerLecturasRecientes(
       idUnidad,
@@ -93,9 +121,58 @@ export class ServicioEta {
       this.opciones.config.velocidad.precisionMaximaM,
     );
     const ultima = lecturas.length > 0 ? lecturas[lecturas.length - 1] : undefined;
+    const estadoAnterior = await this.repo.obtenerEstadoRecorrido(idUnidad);
+    const estadoRecorrido = actualizarRecorrido({
+      idUnidad,
+      idRuta: unidad.idRuta,
+      recorridos,
+      lecturas,
+      estadoAnterior,
+      ahoraMs,
+      nuevoIdCiclo: randomUUID,
+      config: this.opciones.configRecorrido ?? CONFIG_DETECCION_TERMINALES,
+    });
+    const estadoGuardado = await this.repo.guardarEstadoRecorrido(estadoRecorrido);
+    if (!estadoGuardado) {
+      return {
+        estado: 'estado_desactualizado',
+        detalle: 'Otra lectura más reciente actualizó el estado; se descarta este cálculo ETA.',
+        llegadasRegistradas: 0,
+      };
+    }
+    if (estadoRecorrido.estado === 'indeterminado' ||
+        estadoRecorrido.idRecorrido === null ||
+        estadoRecorrido.idCiclo === null) {
+      return {
+        estado: 'sentido_indeterminado',
+        detalle: 'No hay lecturas suficientes y compatibles para identificar el recorrido activo.',
+        llegadasRegistradas: 0,
+      };
+    }
+
+    if (estadoRecorrido.estado.startsWith('espera_terminal') ||
+        estadoRecorrido.estado.startsWith('llegada_terminal')) {
+      return {
+        estado: 'espera_terminal',
+        detalle: 'La unidad llegó a la terminal y está esperando confirmación de salida.',
+        llegadasRegistradas: 0,
+      };
+    }
+    const recorridoActivo = recorridos.find((r) =>
+      r.idRecorrido === estadoRecorrido.idRecorrido);
+    if (!recorridoActivo ||
+        recorridoActivo.sentido !== estadoRecorrido.sentido ||
+        !['ida', 'vuelta'].includes(estadoRecorrido.estado)) {
+      return {
+        estado: 'sentido_indeterminado',
+        detalle: 'El recorrido activo no coincide con la configuración direccional.',
+        llegadasRegistradas: 0,
+      };
+    }
 
     // 1) Limitación de frecuencia por unidad.
-    const previo = this.ultimoCalculo.get(idUnidad);
+    const claveCiclo = `${idUnidad}:${estadoRecorrido.idRecorrido}:${estadoRecorrido.idCiclo}`;
+    const previo = this.ultimoCalculo.get(claveCiclo);
     if (previo !== undefined && ahoraMs - previo < this.opciones.intervaloMinimoS * 1000) {
       return { estado: 'omitido_por_intervalo', detalle: 'Cálculo omitido: intervalo mínimo no cumplido.', llegadasRegistradas: 0 };
     }
@@ -103,8 +180,8 @@ export class ServicioEta {
     // 2) ETA.
     const etas = await calcularEtasParadas({
       lecturas,
-      trazado: datosRuta.ruta.trazado,
-      paradas: datosRuta.paradas,
+      trazado: recorridoActivo.trazado,
+      paradas: recorridoActivo.paradas,
       proveedor: this.opciones.proveedor,
       ahoraMs,
       config: this.opciones.config,
@@ -129,6 +206,9 @@ export class ServicioEta {
 
       await this.repo.guardarEstimacion({
         idUnidad,
+        idRuta: unidad.idRuta,
+        idRecorrido: estadoRecorrido.idRecorrido,
+        idCicloOperativo: estadoRecorrido.idCiclo,
         idParadaObjetivo: eta.paradaObjetivo.idParada,
         distanciaRestanteM: eta.distanciaRestanteM,
         velocidadSuavizadaKmh: eta.velocidadSuavizadaKmh ?? null,
@@ -141,7 +221,7 @@ export class ServicioEta {
       guardadas += 1;
     }
 
-    this.ultimoCalculo.set(idUnidad, ahoraMs);
+    this.ultimoCalculo.set(claveCiclo, ahoraMs);
     const eta = etas.find((resultado) => resultado.estado === 'ok') ?? etas[0];
     if (guardadas === 0) {
       const estado = eta?.estado === 'ok' ? 'ya_en_parada' : 'sin_eta';

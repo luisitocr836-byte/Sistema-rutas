@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/tema.dart';
-import '../core/core.dart';
 import '../estado/datos_modelo.dart';
 import '../widgets/comunes.dart';
 import '../widgets/mapa_ruta.dart';
@@ -79,8 +78,6 @@ class PantallaDetalleRuta extends StatelessWidget {
                   style: const TextStyle(color: Colores.atenuado)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
-                if (r.fuenteDatos == FuenteDatos.demostracion)
-                  const InsigniaDato(TipoDato.demostracion),
                 if (horario != null)
                   Chip(
                       label: Text(horario),
@@ -94,12 +91,6 @@ class PantallaDetalleRuta extends StatelessWidget {
                       label: Text('${r.distanciaKm!.toStringAsFixed(1)} km'),
                       visualDensity: VisualDensity.compact),
               ]),
-              if (r.fuenteDatos == FuenteDatos.demostracion) ...[
-                const SizedBox(height: 10),
-                const CajaInfo(
-                    texto:
-                        'DEMOSTRACIÓN: el trazado y las paradas son ilustrativos, no el recorrido oficial. Verifica con información oficial antes de viajar.'),
-              ],
               const SizedBox(height: 16),
               MapaRuta(
                   rutas: [rp],

@@ -136,23 +136,12 @@ class _PantallaMapaState extends State<PantallaMapa> {
                           ]),
                     ),
                     Expanded(
-                      child: Stack(children: [
-                        MapaRuta(
-                            rutas: visibles,
-                            unidades: datos.unidades,
-                            altura: null,
-                            miUbicacion: _miPos,
-                            versionCamara: _versionCamara),
-                        Positioned(
-                          left: 12,
-                          bottom: 12,
-                          child: Wrap(spacing: 6, children: [
-                            if (datos.rutas.any((r) =>
-                                r.ruta.fuenteDatos == FuenteDatos.demostracion))
-                              const InsigniaDato(TipoDato.demostracion),
-                          ]),
-                        ),
-                      ]),
+                      child: MapaRuta(
+                          rutas: visibles,
+                          unidades: datos.unidades,
+                          altura: null,
+                          miUbicacion: _miPos,
+                          versionCamara: _versionCamara),
                     ),
                   ]),
       ),

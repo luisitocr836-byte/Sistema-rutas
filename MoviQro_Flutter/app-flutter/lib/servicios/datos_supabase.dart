@@ -26,6 +26,9 @@ Unidad _aUnidad(_Fila d) => Unidad(
 Estimacion _aEstimacion(_Fila d) => Estimacion(
       idEstimacion: _i(d['id_estimacion'])!,
       idUnidad: _i(d['id_unidad'])!,
+      idRuta: _i(d['id_ruta']),
+      idRecorrido: d['id_recorrido']?.toString(),
+      idCicloOperativo: d['id_ciclo_operativo']?.toString(),
       idParadaObjetivo: _i(d['id_parada_objetivo'])!,
       distanciaRestanteM: _d(d['distancia_restante_m']) ?? 0,
       velocidadSuavizadaKmh: _d(d['velocidad_suavizada_kmh']),
@@ -49,12 +52,20 @@ Estimacion _aEstimacion(_Fila d) => Estimacion(
       esSimulado: d['es_simulado'] == true,
     );
 
+EstadoRecorrido _aEstadoRecorrido(_Fila d) => EstadoRecorrido(
+      idUnidad: _i(d['id_unidad'])!,
+      idRuta: _i(d['id_ruta'])!,
+      idRecorrido: d['id_recorrido']?.toString(),
+      sentido: d['sentido']?.toString(),
+      estado: (d['estado'] ?? 'indeterminado').toString(),
+      idCicloOperativo: d['id_ciclo_operativo']?.toString(),
+      progresoM: _d(d['progreso_m']),
+      actualizadoEn: (d['actualizado_en'] ?? '').toString(),
+    );
+
 class DatosSupabase implements ProveedorDatos {
   final SupabaseClient _db;
   DatosSupabase(this._db);
-
-  @override
-  ModoDatos get modo => ModoDatos.supabase;
 
   @override
   Future<List<RutaConParadas>> listarRutas() async {
@@ -62,6 +73,13 @@ class DatosSupabase implements ProveedorDatos {
     final rutas = await _db.from('v_rutas').select().order('numero_ruta');
     final paradasData =
         await _db.from('v_paradas').select().order('orden_secuencia');
+    final recorridosData = await _db
+        .from('v_recorridos')
+        .select()
+        .eq('activo', true)
+        .order('sentido');
+    final paradasRecorridoData =
+        await _db.from('v_recorrido_paradas').select().order('orden_secuencia');
 
     return [
       for (final r in rutas)
@@ -80,7 +98,8 @@ class DatosSupabase implements ProveedorDatos {
             frecuenciaPromedioMin: null,
             activa: true,
             trazado: _extraerCoordenadas(r['trazado_geojson']),
-            fuenteDatos: FuenteDatos.desdeDb(null),
+            fuenteDatos:
+                FuenteDatos.desdeDb(r['fuente_datos'] as String?),
           ),
           // 2. Filtramos y asignamos las paradas que pertenecen a esta ruta
           paradas: [
@@ -95,6 +114,42 @@ class DatosSupabase implements ProveedorDatos {
                   esNodoTransferencia: p['es_nodo_transferencia'] == true,
                   latitud: _d(p['latitud'])!,
                   longitud: _d(p['longitud'])!,
+                ),
+          ],
+          recorridos: [
+            for (final recorrido in recorridosData)
+              if (_i(recorrido['id_ruta']) == _i(r['id_ruta']))
+                Recorrido(
+                  idRecorrido: recorrido['id_recorrido'].toString(),
+                  idRuta: _i(recorrido['id_ruta'])!,
+                  sentido: recorrido['sentido'].toString(),
+                  nombreTerminalOrigen:
+                      recorrido['nombre_terminal_origen'].toString(),
+                  nombreTerminalDestino:
+                      recorrido['nombre_terminal_destino'].toString(),
+                  terminalOrigen:
+                      _extraerPunto(recorrido['terminal_origen_geojson']),
+                  terminalDestino:
+                      _extraerPunto(recorrido['terminal_destino_geojson']),
+                  trazado: _extraerCoordenadas(recorrido['trazado_geojson']),
+                  paradas: [
+                    for (final p in paradasRecorridoData)
+                      if (p['id_recorrido'].toString() ==
+                          recorrido['id_recorrido'].toString())
+                        Parada(
+                          idParada: _i(p['id_parada'])!,
+                          idRuta: _i(p['id_ruta'])!,
+                          nombre: p['nombre'].toString(),
+                          referenciaVial: p['referencia_vial'] as String?,
+                          ordenSecuencia: _i(p['orden_secuencia'])!,
+                          esNodoTransferencia:
+                              p['es_nodo_transferencia'] == true,
+                          latitud:
+                              _extraerPunto(p['ubicacion_geojson']).latitud,
+                          longitud:
+                              _extraerPunto(p['ubicacion_geojson']).longitud,
+                        ),
+                  ],
                 ),
           ],
         ),
@@ -114,13 +169,33 @@ class DatosSupabase implements ProveedorDatos {
       // Tu sistema usa la clase Coordenada(lat, lng) en lugar de LatLng de Google Maps directamente en el modelo
       puntosRuta.add(Coordenada(lat, lng));
     }
+
     return puntosRuta;
+  }
+
+  Coordenada _extraerPunto(dynamic geoJson) {
+    if (geoJson is! Map || geoJson['coordinates'] is! List) {
+      throw StateError(
+          'Geometría puntual vacía en la configuración del recorrido.');
+    }
+    final raw = geoJson['coordinates'] as List<dynamic>;
+    if (raw.length < 2 || raw[0] is! num || raw[1] is! num) {
+      throw StateError(
+          'Geometría puntual inválida en la configuración del recorrido.');
+    }
+    return Coordenada((raw[1] as num).toDouble(), (raw[0] as num).toDouble());
   }
 
   @override
   Future<List<Unidad>> listarUnidades() async {
     final filas = await _db.from('unidades').select();
     return filas.map(_aUnidad).toList();
+  }
+
+  @override
+  Future<List<EstadoRecorrido>> listarEstadosRecorrido() async {
+    final filas = await _db.from('unidad_recorrido_estado').select();
+    return filas.map(_aEstadoRecorrido).toList();
   }
 
   @override
@@ -143,7 +218,8 @@ class DatosSupabase implements ProveedorDatos {
           ubicacion: null,
           activa: i['activa'] == true,
           fechaReporte: i['fecha_reporte'].toString(),
-          fuenteDatos: FuenteDatos.desdeDb(null),
+          fuenteDatos:
+              FuenteDatos.desdeDb(i['fuente_datos'] as String?),
         ),
     ];
   }
@@ -213,6 +289,29 @@ class DatosSupabase implements ProveedorDatos {
                 n['origen_dato'] == 'real' &&
                 n['es_simulado'] == false) {
               alLlegar(_aEstimacion(n));
+            }
+          },
+        )
+        .subscribe();
+    return () {
+      _db.removeChannel(canal);
+    };
+  }
+
+  @override
+  Cancelar suscribirEstadoRecorridos(
+    void Function(EstadoRecorrido) alCambiar,
+  ) {
+    final canal = _db
+        .channel('app-estados-recorrido')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'unidad_recorrido_estado',
+          callback: (payload) {
+            final n = payload.newRecord;
+            if (n.containsKey('id_unidad')) {
+              alCambiar(_aEstadoRecorrido(n));
             }
           },
         )

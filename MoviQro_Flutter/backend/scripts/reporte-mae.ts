@@ -1,7 +1,7 @@
 /**
  * Reporte de validación del ETA: MAE, MAPE y nº de observaciones válidas desde Supabase.
- *   npm run validacion:mae [-- --ruta=<id_ruta>] [--incluir-simulados]
- * Por defecto EXCLUYE estimaciones simuladas. Reporta únicamente lo que existe en la base de datos.
+ *   npm run validacion:mae [-- --ruta=<id_ruta>]
+ * El reporte solo considera estimaciones calculadas con datos reales.
  */
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
@@ -17,12 +17,10 @@ async function main() {
   const argRuta = process.argv.find((a) => a.startsWith('--ruta='));
   const idRuta = argRuta ? Number(argRuta.split('=')[1]) : undefined;
   if (idRuta !== undefined && !Number.isInteger(idRuta)) throw new Error('--ruta debe ser un entero.');
-  const incluirSimulados = process.argv.includes('--incluir-simulados');
-
   const repo = new RepositorioSupabase(createClient(url, llave, { auth: { persistSession: false } }));
-  const r = calcularMAE(await repo.obtenerObservaciones(idRuta, incluirSimulados));
+  const r = calcularMAE(await repo.obtenerObservaciones(idRuta));
 
-  console.log(`Observaciones válidas: ${r.n} (descartadas: ${r.descartadas})${incluirSimulados ? ' [incluye simuladas]' : ' [solo datos reales]'}`);
+  console.log(`Observaciones válidas (datos reales): ${r.n} (descartadas: ${r.descartadas})`);
   if (r.n === 0) {
     console.log('Sin observaciones con tiempo real: aún no se puede calcular el MAE.');
     return;

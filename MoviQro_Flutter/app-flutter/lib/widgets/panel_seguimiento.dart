@@ -7,8 +7,7 @@ import '../estado/datos_modelo.dart';
 import '../utilidades/formato.dart';
 import 'comunes.dart';
 
-/// Panel de seguimiento de la unidad de una ruta: estado GPS, velocidad, edad del dato y ETA a la
-/// siguiente parada. Nunca muestra un ETA inventado: si falta la estimación lo dice.
+/// Panel de seguimiento: estado del recorrido activo y ETA vigente por ciclo.
 class PanelSeguimiento extends StatelessWidget {
   final RutaConParadas rutaConParadas;
   final int? idParadaObjetivo;
@@ -22,12 +21,18 @@ class PanelSeguimiento extends StatelessWidget {
   Widget build(BuildContext context) {
     final datos = context.watch<DatosModelo>();
     final unidad = datos.unidadDeRuta(rutaConParadas.ruta.idRuta);
+    final estadoRecorrido = unidad == null
+        ? null
+        : datos.estadoActualRecorrido(
+            unidad.idUnidad, rutaConParadas.ruta.idRuta);
+    final recorrido = unidad == null
+        ? null
+        : datos.recorridoActivo(unidad.idUnidad, rutaConParadas);
     final est = unidad == null
         ? null
         : idParadaObjetivo == null
-            ? datos.estimacionSiguiente(unidad.idUnidad, rutaConParadas) ??
-                datos.estimaciones[unidad.idUnidad]
-            : datos.estimacionParaParada(unidad.idUnidad, idParadaObjetivo!);
+            ? datos.estimacionSiguiente(unidad.idUnidad, rutaConParadas)
+            : datos.estimacionActual(unidad.idUnidad, idParadaObjetivo!);
 
     return RelojBuilder(builder: (context, ahora) {
       final estado = estadoDeUnidad(unidad, ahora);
@@ -35,7 +40,7 @@ class PanelSeguimiento extends StatelessWidget {
       final vigente = estimacionVigente(est, ahora);
       Parada? objetivo;
       if (est != null) {
-        for (final p in rutaConParadas.paradas) {
+        for (final p in recorrido?.paradas ?? const <Parada>[]) {
           if (p.idParada == est.idParadaObjetivo) objetivo = p;
         }
       }
@@ -64,10 +69,33 @@ class PanelSeguimiento extends StatelessWidget {
           else ...[
             _Fila('Unidad', unidad.numeroEconomico),
             _Fila('Estado', textoEstadoUnidad[estado]!),
-            _Fila('Velocidad', formatearKmh(unidad.ultimaVelocidadKmh)),
+            if (estadoRecorrido != null &&
+                !estadoRecorrido.indeterminado &&
+                recorrido != null)
+              _Fila(
+                'Sentido',
+                '${estadoRecorrido.sentido == 'ida' ? 'Ida' : 'Vuelta'} · hacia ${recorrido.nombreTerminalDestino}',
+              )
+            else
+              const _Fila('Sentido', 'Por determinar'),
             _Fila('Última posición', describirEdad(edad)),
             const Divider(height: 22, color: Colores.linea),
-            if (est == null ||
+            if (estadoRecorrido != null &&
+                (estadoRecorrido.esperaTerminal ||
+                    estadoRecorrido.estado.startsWith('llegada_terminal')))
+              Text(
+                'Unidad esperando en ${recorrido?.nombreTerminalDestino ?? 'terminal'}.',
+                style: const TextStyle(
+                    color: Colores.alerta, fontWeight: FontWeight.w600),
+              )
+            else if (estadoRecorrido == null ||
+                estadoRecorrido.indeterminado ||
+                recorrido == null)
+              const Text(
+                'Sentido por determinar: se requieren lecturas GPS compatibles; no se muestran ETA.',
+                style: TextStyle(color: Colores.alerta),
+              )
+            else if (est == null ||
                 !vigente ||
                 estado == EstadoUnidad.sinDatos ||
                 estado == EstadoUnidad.sinSenal)

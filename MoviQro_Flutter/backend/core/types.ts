@@ -1,6 +1,6 @@
 /**
  * Tipos del núcleo de MoviQro (sin dependencias de React Native ni de Supabase).
- * Este módulo lo comparten la app móvil, el worker ETA, el simulador GPS y las pruebas.
+ * Este módulo lo comparten la app móvil, el worker ETA y las pruebas.
  *
  * Convención espacial (Avance 1, "Problemas y decisiones técnicas", punto 2):
  * en PostGIS el orden es (longitud, latitud). En el código de la app se usan
@@ -19,6 +19,8 @@ export type OrigenDato = 'real' | 'simulado' | 'desconocido';
 export type FuenteDatos = 'oficial' | 'levantamiento_equipo' | 'demostracion';
 
 export interface LecturaGps extends Coordenada {
+  /** Identificador monotónico de coordenadas_log para deduplicar procesamiento. */
+  idLectura?: number;
   /** Velocidad en km/h (ya convertida). null si el dispositivo no la reporta. */
   velocidadKmh: number | null;
   /** Precisión horizontal en metros, si está disponible. */

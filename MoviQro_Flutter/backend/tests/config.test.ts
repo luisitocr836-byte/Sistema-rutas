@@ -25,6 +25,28 @@ describe('cargarConfigWorker', () => {
     expect(() => cargarConfigWorker({ ...envOk, ETA_PESO_PROVEEDOR: '2' })).toThrow(/ETA_PESO_PROVEEDOR/);
     expect(() => cargarConfigWorker({ ...envOk, ETA_INTERVALO_MINIMO_S: 'abc' })).toThrow(/ETA_INTERVALO_MINIMO_S/);
   });
+  it('configura y valida la detección de terminales', () => {
+    const c = cargarConfigWorker({
+      ...envOk,
+      RECORRIDO_RADIO_ENTRADA_M: '25',
+      RECORRIDO_RADIO_SALIDA_M: '60',
+      RECORRIDO_LECTURAS_COMPATIBLES: '4',
+    });
+    expect(c.recorrido).toMatchObject({
+      radioEntradaM: 25,
+      radioSalidaM: 60,
+      lecturasCompatibles: 4,
+    });
+    expect(() => cargarConfigWorker({
+      ...envOk,
+      RECORRIDO_RADIO_ENTRADA_M: '50',
+      RECORRIDO_RADIO_SALIDA_M: '30',
+    })).toThrow(/debe ser mayor/);
+    expect(() => cargarConfigWorker({
+      ...envOk,
+      RECORRIDO_LECTURAS_COMPATIBLES: '1',
+    })).toThrow(/RECORRIDO_LECTURAS_COMPATIBLES/);
+  });
   it('el mensaje de error no filtra la llave de servicio', () => {
     try {
       cargarConfigWorker({ ...envOk, ETA_PROVIDER: 'otro' });

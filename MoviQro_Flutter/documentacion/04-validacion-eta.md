@@ -8,7 +8,7 @@
 2. El worker guarda estimaciones hacia la siguiente parada.
 3. Cuando la unidad entra al radio de 40 m de la parada objetivo, `fn_registrar_llegada` completa `tiempo_real_min`, `error_absoluto_min` y `error_porcentual` de las estimaciones pendientes.
 
-Los registros sin tiempo real observado **no entran** al cálculo. Los simulados se excluyen salvo `--incluir-simulados`.
+Solo se consideran registros con tiempo real observado que provengan de lecturas GPS reales. Las estimaciones que no cumplan esas condiciones se excluyen del cálculo.
 
 ## Métricas
 

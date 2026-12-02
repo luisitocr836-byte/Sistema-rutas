@@ -42,7 +42,7 @@ enum OrigenDato {
 enum FuenteDatos {
   oficial('oficial'),
   levantamientoEquipo('levantamiento_equipo'),
-  demostracion('demostracion');
+  sinClasificar('sin_clasificar');
 
   final String db;
   const FuenteDatos(this.db);
@@ -51,8 +51,7 @@ enum FuenteDatos {
     for (final v in FuenteDatos.values) {
       if (v.db == s) return v;
     }
-    // Ante un valor desconocido se asume lo más prudente: no presentarlo como oficial.
-    return FuenteDatos.demostracion;
+    return FuenteDatos.sinClasificar;
   }
 }
 
@@ -176,7 +175,61 @@ class Ruta {
 class RutaConParadas {
   final Ruta ruta;
   final List<Parada> paradas;
-  const RutaConParadas({required this.ruta, required this.paradas});
+  final List<Recorrido> recorridos;
+  const RutaConParadas({
+    required this.ruta,
+    required this.paradas,
+    this.recorridos = const [],
+  });
+}
+
+class Recorrido {
+  final String idRecorrido;
+  final int idRuta;
+  final String sentido;
+  final String nombreTerminalOrigen;
+  final String nombreTerminalDestino;
+  final Coordenada terminalOrigen;
+  final Coordenada terminalDestino;
+  final List<Coordenada> trazado;
+  final List<Parada> paradas;
+
+  const Recorrido({
+    required this.idRecorrido,
+    required this.idRuta,
+    required this.sentido,
+    required this.nombreTerminalOrigen,
+    required this.nombreTerminalDestino,
+    required this.terminalOrigen,
+    required this.terminalDestino,
+    required this.trazado,
+    required this.paradas,
+  });
+}
+
+class EstadoRecorrido {
+  final int idUnidad;
+  final int idRuta;
+  final String? idRecorrido;
+  final String? sentido;
+  final String estado;
+  final String? idCicloOperativo;
+  final double? progresoM;
+  final String actualizadoEn;
+
+  const EstadoRecorrido({
+    required this.idUnidad,
+    required this.idRuta,
+    required this.idRecorrido,
+    required this.sentido,
+    required this.estado,
+    required this.idCicloOperativo,
+    required this.progresoM,
+    required this.actualizadoEn,
+  });
+
+  bool get indeterminado => estado == 'indeterminado';
+  bool get esperaTerminal => estado.startsWith('espera_terminal');
 }
 
 class Unidad {
@@ -237,6 +290,9 @@ class Unidad {
 class Estimacion {
   final int idEstimacion;
   final int idUnidad;
+  final int? idRuta;
+  final String? idRecorrido;
+  final String? idCicloOperativo;
   final int idParadaObjetivo;
   final double distanciaRestanteM;
   final double? velocidadSuavizadaKmh;
@@ -255,6 +311,9 @@ class Estimacion {
   const Estimacion({
     required this.idEstimacion,
     required this.idUnidad,
+    this.idRuta,
+    this.idRecorrido,
+    this.idCicloOperativo,
     required this.idParadaObjetivo,
     required this.distanciaRestanteM,
     required this.velocidadSuavizadaKmh,

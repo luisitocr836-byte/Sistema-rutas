@@ -9,3 +9,4 @@ export * from './geojson';
 export * from './telemetria';
 export * from './configGpsColaborativo';
 export * from './gpsColaborativo';
+export * from './recorrido';

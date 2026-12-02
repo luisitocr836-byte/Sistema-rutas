@@ -1,18 +1,16 @@
 /// Configuración inyectada en compilación con `--dart-define-from-file=config/app.json`.
 ///
 /// La clave "anon" de Supabase es pública por diseño (la protege RLS). La clave service_role
-/// JAMÁS debe incluirse en la app. Sin SUPABASE_URL/ANON_KEY la app funciona en modo local de demostración.
+/// JAMÁS debe incluirse en la app.
 class Entorno {
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey =
       String.fromEnvironment('SUPABASE_ANON_KEY');
-  static const bool forzarLocal = bool.fromEnvironment('FORZAR_MODO_LOCAL');
   static const int _intervaloBruto =
       int.fromEnvironment('TRANSMISION_INTERVALO_S', defaultValue: 4);
 
-  /// true si hay URL https y clave, y no se forzó el modo local.
+  /// true si hay URL https y clave.
   static bool get supabaseConfigurado =>
-      !forzarLocal &&
       supabaseUrl.startsWith('https://') &&
       supabaseAnonKey.length > 20 &&
       !supabaseAnonKey.startsWith('TU_');

@@ -1,4 +1,4 @@
-import { CONFIG_ETA_POR_DEFECTO, ProveedorGoogleDirections, ProveedorOsrm, type ConfigEta, type ProveedorRuteo } from '../core';
+import { CONFIG_ETA_POR_DEFECTO, CONFIG_DETECCION_TERMINALES, ProveedorGoogleDirections, ProveedorOsrm, type ConfigDeteccionTerminales, type ConfigEta, type ProveedorRuteo } from '../core';
 import { ProveedorConCacheYPresupuesto } from './proveedorConPresupuesto';
 
 export interface ConfigWorker {
@@ -14,6 +14,7 @@ export interface ConfigWorker {
   /** Cuántas lecturas recientes se usan para suavizar la velocidad. */
   lecturasParaSuavizado: number;
   eta: ConfigEta;
+  recorrido: ConfigDeteccionTerminales;
 }
 
 type Env = Record<string, string | undefined>;
@@ -46,6 +47,23 @@ export function cargarConfigWorker(env: Env): ConfigWorker {
   if (proveedor === 'google' && !googleApiKey) throw new Error('ETA_PROVIDER=google requiere GOOGLE_MAPS_API_KEY.');
 
   const base = CONFIG_ETA_POR_DEFECTO;
+  const radioEntradaM = numero(
+    env,
+    'RECORRIDO_RADIO_ENTRADA_M',
+    CONFIG_DETECCION_TERMINALES.radioEntradaM,
+    5,
+    200,
+  );
+  const radioSalidaM = numero(
+    env,
+    'RECORRIDO_RADIO_SALIDA_M',
+    CONFIG_DETECCION_TERMINALES.radioSalidaM,
+    10,
+    500,
+  );
+  if (radioSalidaM <= radioEntradaM) {
+    throw new Error('RECORRIDO_RADIO_SALIDA_M debe ser mayor que RECORRIDO_RADIO_ENTRADA_M.');
+  }
   return {
     supabaseUrl: url,
     supabaseServiceRoleKey: llave,
@@ -56,6 +74,18 @@ export function cargarConfigWorker(env: Env): ConfigWorker {
     presupuestoGooglePorMinuto: numero(env, 'GOOGLE_MAPS_PRESUPUESTO_POR_MINUTO', 30, 1, 600),
     intervaloMinimoS: numero(env, 'ETA_INTERVALO_MINIMO_S', 5, 1, 300),
     lecturasParaSuavizado: numero(env, 'ETA_LECTURAS_SUAVIZADO', 8, 1, 50),
+    recorrido: {
+      ...CONFIG_DETECCION_TERMINALES,
+      radioEntradaM,
+      radioSalidaM,
+      lecturasCompatibles: numero(
+        env,
+        'RECORRIDO_LECTURAS_COMPATIBLES',
+        CONFIG_DETECCION_TERMINALES.lecturasCompatibles,
+        2,
+        10,
+      ),
+    },
     eta: {
       ...base,
       pesoProveedor: numero(env, 'ETA_PESO_PROVEEDOR', base.pesoProveedor, 0, 1),

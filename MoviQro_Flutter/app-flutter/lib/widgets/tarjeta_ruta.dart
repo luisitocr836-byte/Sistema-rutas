@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../config/tema.dart';
 import '../core/core.dart';
 import '../servicios/favoritos.dart';
+import '../utilidades/formato.dart';
 import 'comunes.dart';
 
 /// Botón de favorito (☆/★) con persistencia y aviso si no se pudo guardar.
@@ -79,10 +80,6 @@ class TarjetaRuta extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             color: Colores.atenuado, fontSize: 12)),
-                    if (ruta.fuenteDatos == FuenteDatos.demostracion) ...[
-                      const SizedBox(height: 6),
-                      const InsigniaDato(TipoDato.demostracion),
-                    ],
                   ]),
             ),
             BotonFavorito(numeroRuta: ruta.numeroRuta),
@@ -97,11 +94,13 @@ class ListaParadas extends StatelessWidget {
   final List<Parada> paradas;
   final int? idParadaObjetivo;
   final Color color;
+  final Map<int, Estimacion> etasPorParada;
   const ListaParadas(
       {super.key,
       required this.paradas,
       this.idParadaObjetivo,
-      required this.color});
+      required this.color,
+      this.etasPorParada = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -143,6 +142,12 @@ class ListaParadas extends StatelessWidget {
                       Text(p.referenciaVial!,
                           style: const TextStyle(
                               color: Colores.atenuado, fontSize: 11)),
+                    if (etasPorParada[p.idParada] case final eta?)
+                      Text(
+                        'Llegada estimada: ${formatearMinutos(eta.etaEstimadoMin)}',
+                        style:
+                            const TextStyle(color: Colores.azul, fontSize: 11),
+                      ),
                   ]),
             ),
             if (p.esNodoTransferencia)

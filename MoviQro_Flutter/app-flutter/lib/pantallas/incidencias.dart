@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/tema.dart';
-import '../core/core.dart';
 import '../estado/datos_modelo.dart';
 import '../utilidades/formato.dart';
 import '../widgets/comunes.dart';
@@ -38,16 +37,11 @@ class PantallaIncidencias extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text(i.tipoIncidencia.toUpperCase(),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                  color: Colores.alerta))),
-                      if (i.fuenteDatos == FuenteDatos.demostracion)
-                        const InsigniaDato(TipoDato.demostracion),
-                    ]),
+                    Text(i.tipoIncidencia.toUpperCase(),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            color: Colores.alerta)),
                     const SizedBox(height: 6),
                     Text(i.descripcion),
                     const SizedBox(height: 6),

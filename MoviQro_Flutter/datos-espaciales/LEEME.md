@@ -21,6 +21,6 @@
 3. Cargue en Supabase, con **una** de estas vías:
    - `cd backend && npm run datos:importar` (usa la clave de servicio del `.env`), **o**
    - `cd backend && npm run datos:generar` y ejecute `backend-sql/seeds/001_rutas_y_paradas.sql` en el SQL Editor.
-4. `npm run datos:generar` también regenera los datos locales de la app (`app-flutter/lib/datos/rutas_locales.dart` y `backend/core/rutasLocales.ts`).
+4. `npm run datos:generar` genera el SQL para actualizar rutas y paradas en Supabase. La aplicación obtiene sus rutas desde Supabase y no usa estos archivos como datos sin conexión.
 
 Validaciones al leer: coordenadas válidas (rango, no `(0,0)`, no invertidas), ≥ 2 vértices, órdenes de parada únicos y `fuente_datos` explícita.

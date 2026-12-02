@@ -13,10 +13,15 @@ import {
   type ObservacionGpsColaborativa,
   type PosicionConsolidadaGps,
   type ResultadoFusionGps,
+  type RecorridoDireccional,
+  type EstadoRecorridoOperativo,
 } from '../core';
 
 export interface NuevaEstimacion {
   idUnidad: number;
+  idRuta: number;
+  idRecorrido: string;
+  idCicloOperativo: string;
   idParadaObjetivo: number;
   distanciaRestanteM: number;
   velocidadSuavizadaKmh: number | null;
@@ -31,6 +36,10 @@ export interface NuevaEstimacion {
 export interface RepositorioEta {
   obtenerUnidad(idUnidad: number): Promise<Unidad | null>;
   obtenerRutaConParadas(idRuta: number): Promise<{ ruta: Ruta; paradas: Parada[] } | null>;
+  obtenerRecorridosDireccionales(idRuta: number): Promise<RecorridoDireccional[]>;
+  obtenerEstadoRecorrido(idUnidad: number): Promise<EstadoRecorridoOperativo | null>;
+  guardarEstadoRecorrido(estado: EstadoRecorridoOperativo): Promise<boolean>;
+  listarUnidadesActivas(): Promise<number[]>;
   /** Lecturas más recientes de la unidad, en orden cronológico ascendente. */
   obtenerLecturasRecientes(
     idUnidad: number,
@@ -39,7 +48,7 @@ export interface RepositorioEta {
     precisionMaximaM?: number,
   ): Promise<LecturaGps[]>;
   guardarEstimacion(e: NuevaEstimacion): Promise<void>;
-  obtenerObservaciones(idRuta?: number, incluirSimulados?: boolean): Promise<ObservacionEta[]>;
+  obtenerObservaciones(idRuta?: number): Promise<ObservacionEta[]>;
 }
 
 export interface RepositorioGpsColaborativo {
@@ -211,7 +220,7 @@ export class RepositorioSupabase implements RepositorioEta, RepositorioGpsColabo
     const ahora = Date.now();
     const { data, error } = await this.db
       .from('coordenadas_log')
-      .select('latitud, longitud, velocidad_kmh, precision_gps_m, fecha_hora, origen_dato, conductores!inner(id_conductor,rol_gps,activo,id_unidad)')
+      .select('id_log, latitud, longitud, velocidad_kmh, precision_gps_m, fecha_hora, origen_dato, conductores!inner(id_conductor,rol_gps,activo,id_unidad)')
       .eq('id_unidad', idUnidad)
       .eq('id_ruta', idRuta)
       .eq('origen_dato', 'real')
@@ -228,6 +237,7 @@ export class RepositorioSupabase implements RepositorioEta, RepositorioGpsColabo
     if (error) aError('No se pudieron leer las lecturas', error);
     return (data ?? [])
       .map((l) => ({
+        idLectura: l.id_log,
         latitud: l.latitud,
         longitud: l.longitud,
         velocidadKmh: l.velocidad_kmh,
@@ -238,9 +248,121 @@ export class RepositorioSupabase implements RepositorioEta, RepositorioGpsColabo
       .reverse();
   }
 
+  async obtenerRecorridosDireccionales(idRuta: number): Promise<RecorridoDireccional[]> {
+    const { data: recorridos, error: errorRecorridos } = await this.db
+      .from('v_recorridos')
+      .select('id_recorrido, id_ruta, sentido, terminal_origen_geojson, terminal_destino_geojson, trazado_geojson')
+      .eq('id_ruta', idRuta)
+      .eq('activo', true);
+    if (errorRecorridos) aError('No se pudieron leer los recorridos direccionales', errorRecorridos);
+    if (!recorridos?.length) return [];
+
+    const ids = recorridos.map((r) => r.id_recorrido);
+    const { data: paradas, error: errorParadas } = await this.db
+      .from('v_recorrido_paradas')
+      .select('id_recorrido, id_parada, id_ruta, nombre, referencia_vial, orden_secuencia, es_nodo_transferencia, ubicacion_geojson')
+      .in('id_recorrido', ids)
+      .order('orden_secuencia');
+    if (errorParadas) aError('No se pudieron leer las paradas por sentido', errorParadas);
+
+    return recorridos.map((r) => {
+      const origen = puntoGeoJsonACoordenada(r.terminal_origen_geojson);
+      const destino = puntoGeoJsonACoordenada(r.terminal_destino_geojson);
+      const trazado = lineStringGeoJsonACoordenadas(r.trazado_geojson);
+      if (!origen || !destino || trazado.length < 2 ||
+          !['ida', 'vuelta'].includes(r.sentido)) {
+        throw new Error(`El recorrido ${r.id_recorrido} tiene geometría o sentido inválido.`);
+      }
+      return {
+        idRecorrido: r.id_recorrido,
+        idRuta: r.id_ruta,
+        sentido: r.sentido,
+        terminalOrigen: origen,
+        terminalDestino: destino,
+        trazado,
+        paradas: (paradas ?? []).flatMap((fila) => {
+          if (fila.id_recorrido !== r.id_recorrido) return [];
+          const ubicacion = puntoGeoJsonACoordenada(fila.ubicacion_geojson);
+          if (!ubicacion) throw new Error(`Parada inválida en recorrido ${r.id_recorrido}.`);
+          return [{
+            idParada: numero(fila.id_parada, 'id_parada'),
+            idRuta: numero(fila.id_ruta, 'id_ruta'),
+            nombre: String(fila.nombre),
+            referenciaVial: typeof fila.referencia_vial === 'string' ? fila.referencia_vial : null,
+            ordenSecuencia: numero(fila.orden_secuencia, 'orden_secuencia'),
+            esNodoTransferencia: fila.es_nodo_transferencia === true,
+            ...ubicacion,
+          }];
+        }),
+      };
+    });
+  }
+
+  async obtenerEstadoRecorrido(idUnidad: number): Promise<EstadoRecorridoOperativo | null> {
+    const { data, error } = await this.db
+      .from('unidad_recorrido_estado')
+      .select('*')
+      .eq('id_unidad', idUnidad)
+      .maybeSingle();
+    if (error) aError('No se pudo leer el estado persistido del recorrido', error);
+    if (!data) return null;
+    return {
+      idUnidad: data.id_unidad,
+      idRuta: data.id_ruta,
+      idRecorrido: data.id_recorrido,
+      sentido: data.sentido,
+      estado: data.estado,
+      idCiclo: data.id_ciclo_operativo,
+      progresoM: data.progreso_m === null ? null : Number(data.progreso_m),
+      ultimaLecturaId: data.ultima_lectura_id,
+      actualizadoEn: data.actualizado_en,
+      estadoConfirmado: data.estado_confirmado,
+      lecturasCompatibles: data.lecturas_compatibles,
+      lecturasTerminales: data.lecturas_terminales,
+      lecturasSalida: data.lecturas_salida,
+    };
+  }
+
+  async guardarEstadoRecorrido(estado: EstadoRecorridoOperativo): Promise<boolean> {
+    const { data, error } = await this.db.rpc('guardar_estado_recorrido', {
+      p_estado: {
+        id_unidad: estado.idUnidad,
+        id_ruta: estado.idRuta,
+        id_recorrido: estado.idRecorrido,
+        sentido: estado.sentido,
+        estado: estado.estado,
+        id_ciclo_operativo: estado.idCiclo,
+        progreso_m: estado.progresoM,
+        ultima_lectura_id: estado.ultimaLecturaId,
+        actualizado_en: estado.actualizadoEn,
+        estado_confirmado: estado.estadoConfirmado,
+        lecturas_compatibles: estado.lecturasCompatibles,
+        lecturas_terminales: estado.lecturasTerminales,
+        lecturas_salida: estado.lecturasSalida,
+      },
+    });
+    if (error) aError('No se pudo persistir el estado del recorrido', error);
+    if (typeof data !== 'boolean') {
+      throw new Error('La RPC de estado de recorrido devolvió una respuesta inválida.');
+    }
+    return data;
+  }
+
+  async listarUnidadesActivas(): Promise<number[]> {
+    const { data, error } = await this.db
+      .from('unidades')
+      .select('id_unidad')
+      .in('estado_operativo', ['en_ruta', 'desvio']);
+    if (error) aError('No se pudieron consultar las unidades activas', error);
+    return (data ?? []).map((r) => numero(r.id_unidad, 'id_unidad'));
+  }
+
   async guardarEstimacion(e: NuevaEstimacion): Promise<void> {
     const { error } = await this.db.from('estimaciones_eta').insert({
       id_unidad: e.idUnidad,
+      id_ruta: e.idRuta,
+      id_recorrido: e.idRecorrido,
+      id_ciclo_operativo: e.idCicloOperativo,
       id_parada_objetivo: e.idParadaObjetivo,
       distancia_restante_m: Math.round(e.distanciaRestanteM * 100) / 100,
       velocidad_suavizada_kmh: e.velocidadSuavizadaKmh === null ? null : Math.round(e.velocidadSuavizadaKmh * 100) / 100,
@@ -341,16 +463,13 @@ export class RepositorioSupabase implements RepositorioEta, RepositorioGpsColabo
     }
   }
 
-  async obtenerObservaciones(idRuta?: number, incluirSimulados = false): Promise<ObservacionEta[]> {
+  async obtenerObservaciones(idRuta?: number): Promise<ObservacionEta[]> {
     let q = this.db
       .from('estimaciones_eta')
       .select('eta_estimado_min, tiempo_real_min, es_simulado, origen_dato, unidades!inner(id_ruta)')
-      .not('tiempo_real_min', 'is', null);
-    if (incluirSimulados) {
-      q = q.in('origen_dato', ['real', 'simulado']);
-    } else {
-      q = q.eq('origen_dato', 'real').eq('es_simulado', false);
-    }
+      .not('tiempo_real_min', 'is', null)
+      .eq('origen_dato', 'real')
+      .eq('es_simulado', false);
     if (idRuta !== undefined) q = q.eq('unidades.id_ruta', idRuta);
     const { data, error } = await q;
     if (error) aError('No se pudieron leer las observaciones', error);
@@ -359,4 +478,14 @@ export class RepositorioSupabase implements RepositorioEta, RepositorioGpsColabo
       tiempoRealMin: o.tiempo_real_min === null ? null : Number(o.tiempo_real_min),
     }));
   }
+}
+
+function puntoGeoJsonACoordenada(valor: unknown): { latitud: number; longitud: number } | null {
+  const punto = registro(valor);
+  const coordenadas = punto?.coordinates;
+  if (!Array.isArray(coordenadas) || coordenadas.length < 2 ||
+      typeof coordenadas[0] !== 'number' || typeof coordenadas[1] !== 'number') {
+    return null;
+  }
+  return { latitud: coordenadas[1], longitud: coordenadas[0] };
 }

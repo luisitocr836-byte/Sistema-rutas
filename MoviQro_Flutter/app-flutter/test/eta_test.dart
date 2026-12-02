@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moviqro/core/core.dart';
-import 'package:moviqro/datos/rutas_locales.dart';
+
+import 'fixtures/ruta_prueba.dart';
 
 class _ProveedorFijo implements ProveedorRuteo {
   final double distanciaM;
@@ -43,7 +44,7 @@ List<LecturaGps> _lecturas(Coordenada c, double? v,
     ];
 
 void main() {
-  final r = rutasLocales.first;
+  final r = rutaPrueba;
   final trazado = r.ruta.trazado;
   final paradas = r.paradas;
   // Punto a medio camino entre la parada 1 y la 2.

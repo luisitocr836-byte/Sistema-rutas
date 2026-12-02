@@ -23,6 +23,7 @@ async function main() {
   const servicio = new ServicioEta(repositorio, {
     proveedor,
     config: cfg.eta,
+    configRecorrido: cfg.recorrido,
     intervaloMinimoS: cfg.intervaloMinimoS,
     lecturasParaSuavizado: cfg.lecturasParaSuavizado,
     log,
@@ -36,28 +37,31 @@ async function main() {
 
   // Cola simple por unidad para no procesar dos lecturas de la misma unidad a la vez.
   const enCurso = new Set<number>();
+  const procesarUnidad = async (idUnidad: number) => {
+    if (!Number.isInteger(idUnidad) || enCurso.has(idUnidad)) return;
+    enCurso.add(idUnidad);
+    try {
+      const r = await servicio.procesarUnidad(idUnidad);
+      if (r.estado !== 'omitido_por_intervalo') log(`[unidad ${idUnidad}] ${r.estado}: ${r.detalle}`);
+      if (r.llegadasRegistradas > 0) log(`[unidad ${idUnidad}] llegada registrada en ${r.llegadasRegistradas} estimación(es).`);
+    } catch (e) {
+      log(`[unidad ${idUnidad}] ERROR ETA: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    try {
+      await servicioGpsColaborativo.procesarUnidad(idUnidad);
+    } catch (e) {
+      log(`[unidad ${idUnidad}] ERROR módulo GPS colaborativo: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      enCurso.delete(idUnidad);
+    }
+  };
 
   const canal = db
     .channel('worker-eta')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coordenadas_log' }, async (payload) => {
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coordenadas_log' }, (payload) => {
       if ((payload.new as { origen_dato?: string }).origen_dato !== 'real') return;
       const idUnidad = Number((payload.new as { id_unidad?: unknown }).id_unidad);
-      if (!Number.isInteger(idUnidad) || enCurso.has(idUnidad)) return;
-      enCurso.add(idUnidad);
-      try {
-        const r = await servicio.procesarUnidad(idUnidad);
-        if (r.estado !== 'omitido_por_intervalo') log(`[unidad ${idUnidad}] ${r.estado}: ${r.detalle}`);
-        if (r.llegadasRegistradas > 0) log(`[unidad ${idUnidad}] llegada registrada en ${r.llegadasRegistradas} estimación(es).`);
-      } catch (e) {
-        log(`[unidad ${idUnidad}] ERROR ETA: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      try {
-        await servicioGpsColaborativo.procesarUnidad(idUnidad);
-      } catch (e) {
-        log(`[unidad ${idUnidad}] ERROR módulo GPS colaborativo: ${e instanceof Error ? e.message : String(e)}`);
-      } finally {
-        enCurso.delete(idUnidad);
-      }
+      void procesarUnidad(idUnidad);
     })
     .subscribe((estado, err) => {
       log(`Canal Realtime: ${estado}${err ? ` (${err.message})` : ''}`);
@@ -82,6 +86,9 @@ async function main() {
   process.on('SIGINT', salir);
   process.on('SIGTERM', salir);
   log(`Worker ETA iniciado. Proveedor: ${cfg.proveedor}.`);
+  const activas = await repositorio.listarUnidadesActivas();
+  await Promise.all(activas.map((idUnidad) => procesarUnidad(idUnidad)));
+  log(`Recuperación inicial procesada: ${activas.length} unidad(es) activa(s).`);
 }
 
 main().catch((e) => {
